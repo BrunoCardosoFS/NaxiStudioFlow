@@ -1,6 +1,7 @@
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDataStream>
+#include <QDir>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
@@ -836,9 +837,16 @@ void TestPlaylistManager::testProgressBarPositionRoleUpdates() {
 }
 
 void TestPlaylistManager::testMissingFileErrorSkipsGracefully() {
+  const QString missing1 =
+      QDir::cleanPath(QDir::tempPath() + QStringLiteral("/naxflow_missing1.mp3"));
+  const QString missing2 =
+      QDir::cleanPath(QDir::tempPath() + QStringLiteral("/naxflow_missing2.mp3"));
+  const QString goodPath =
+      QDir::cleanPath(QDir::tempPath() + QStringLiteral("/naxflow_good.mp3"));
+
   FakeAudioRegistry registry;
-  registry.missingPaths.insert("C:/audio/missing1.mp3");
-  registry.missingPaths.insert("C:/audio/missing2.mp3");
+  registry.missingPaths.insert(missing1);
+  registry.missingPaths.insert(missing2);
 
   std::array<FakePlayerManager *, 3> fakes = {new FakePlayerManager(&registry),
                                               new FakePlayerManager(&registry),
@@ -849,10 +857,10 @@ void TestPlaylistManager::testMissingFileErrorSkipsGracefully() {
   model->clear();
   model->addItem(makeBlockMarker("08:00", "Recovery"));
   model->addItem(makeStartMarker(BlockType::Music));
-  const auto bad1 = makeMediaItem("Bad 1", "C:/audio/missing1.mp3", 10000);
-  const auto bad2 = makeMediaItem("Bad 2", "C:/audio/missing2.mp3", 10000);
+  const auto bad1 = makeMediaItem("Bad 1", missing1, 10000);
+  const auto bad2 = makeMediaItem("Bad 2", missing2, 10000);
   const auto good =
-      makeMediaItem("Good", "C:/audio/good.mp3", 15000, 0, 15000, 0, 15000);
+      makeMediaItem("Good", goodPath, 15000, 0, 15000, 0, 15000);
   model->addItem(bad1);
   model->addItem(bad2);
   model->addItem(good);
@@ -862,8 +870,8 @@ void TestPlaylistManager::testMissingFileErrorSkipsGracefully() {
   manager.play();
 
   QCOMPARE(errSpy.count(), 2);
-  QCOMPARE(errSpy.at(0).at(1).toString(), QString("C:/audio/missing1.mp3"));
-  QCOMPARE(errSpy.at(1).at(1).toString(), QString("C:/audio/missing2.mp3"));
+  QCOMPARE(errSpy.at(0).at(1).toString(), missing1);
+  QCOMPARE(errSpy.at(1).at(1).toString(), missing2);
   QCOMPARE(manager.status(), PlaylistStatus::Playing);
   QCOMPARE(manager.slotItemUuid(manager.activePlayerIndex()), good.uuid);
   QCOMPARE(model->itemAt(model->rowForUuid(bad1.uuid))->status,
@@ -876,7 +884,7 @@ void TestPlaylistManager::testMissingFileErrorSkipsGracefully() {
   model->clear();
   model->addItem(makeBlockMarker("08:30", "All Broken"));
   model->addItem(makeStartMarker(BlockType::Music));
-  model->addItem(makeMediaItem("Bad Only", "C:/audio/missing1.mp3", 10000));
+  model->addItem(makeMediaItem("Bad Only", missing1, 10000));
   model->addItem(makeEndMarker(BlockType::Music));
 
   QSignalSpy finishedSpy(&manager, &PlaylistManager::playlistFinished);

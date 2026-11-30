@@ -848,7 +848,11 @@ void TestCommands::testPlaylistManagerPauseAtEndAndBlockBoundary() {
 
 void TestCommands::testPlaylistManagerDynamicCommandInsertRemoveAndErrorSkip() {
   FakeAudioRegistry registry;
-  registry.missingPaths.insert(QStringLiteral("C:/missing.mp3"));
+  const QString missingPath =
+      QDir::cleanPath(QDir::tempPath() + QStringLiteral("/naxflow_cmd_missing.mp3"));
+  const QString okPath =
+      QDir::cleanPath(QDir::tempPath() + QStringLiteral("/naxflow_cmd_ok.mp3"));
+  registry.missingPaths.insert(missingPath);
   std::array<FakePlayerManager *, 3> fakes = {new FakePlayerManager(&registry),
                                               new FakePlayerManager(&registry),
                                               new FakePlayerManager(&registry)};
@@ -888,9 +892,9 @@ void TestCommands::testPlaylistManagerDynamicCommandInsertRemoveAndErrorSkip() {
   model->clear();
   model->addItem(makeBlockMarker(QStringLiteral("18:00"), QStringLiteral("Error")));
   model->addItem(makeStartMarker(BlockType::Music));
-  model->addItem(makeMediaItem(QStringLiteral("Missing"), QStringLiteral("C:/missing.mp3"), 5000));
+  model->addItem(makeMediaItem(QStringLiteral("Missing"), missingPath, 5000));
   const auto pAfterErr = makePauseCommand();
-  const auto mOk = makeMediaItem(QStringLiteral("OK"), QStringLiteral("C:/ok.mp3"), 5000);
+  const auto mOk = makeMediaItem(QStringLiteral("OK"), okPath, 5000);
   model->addItem(pAfterErr);
   model->addItem(mOk);
   model->addItem(makeEndMarker(BlockType::Music));

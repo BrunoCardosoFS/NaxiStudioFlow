@@ -262,7 +262,7 @@ void TestStorageAndMirrors::testAppPathsEnsureDataStructureAndBootstrap() {
   QVERIFY(QFileInfo::exists(userBlockFile));
 
   // 3. Partial recovery: removing only logs/ recreates only logs/ without touching catalog.json
-  QVERIFY(QDir(AppPaths::logsDir(dataDir)).rmdir(QStringLiteral(".")));
+  QVERIFY(QDir(dataDir).rmdir(QStringLiteral("logs")));
   const DataBootstrapResult partialRes = DataBootstrap::initialize(dataDir, true);
   QVERIFY(partialRes.ok);
   QCOMPARE(partialRes.createdDirs.size(), 1);
