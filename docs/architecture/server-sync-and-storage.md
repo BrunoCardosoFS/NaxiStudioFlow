@@ -44,6 +44,52 @@ sequenceDiagram
 
 ---
 
+## 🗃️ Armazenamento Local de Blocos (`data/blocks/aaaa.db` e `templates/`)
+
+Para suportar operação 24/7 com consultas rápidas por data/horário e crescimento controlado do banco, a programação de blocos é persistida em **SQLite particionado por ano** (`Flow/data/blocks/<aaaa>.db`) combinado com **modelos de programação em JSON** (`Flow/data/blocks/templates/`).
+
+### Estrutura de Diretórios e Modelos (`templates/`)
+
+```text
+data/blocks/
+├── templates/
+│   ├── 1.json        # Domingo (opcional)
+│   ├── 2.json        # Segunda-feira (opcional)
+│   ├── ...
+│   ├── 7.json        # Sábado (opcional)
+│   └── default.json  # Modelo padrão (criado no bootstrap com 48 blocos de 30 min)
+├── 2026.db           # Blocos e inserções do ano de 2026
+└── 2027.db           # Blocos e inserções do ano de 2027
+```
+
+- **Convenção de dias da semana**: `1 = Domingo`, `2 = Segunda-feira`, `3 = Terça-feira`, `4 = Quarta-feira`, `5 = Quinta-feira`, `6 = Sexta-feira`, `7 = Sábado`.
+- **Cascata ao abrir um dia**:
+  1. `BlockRepository::loadOrCreateDay(date)` verifica se já existem blocos para `date` em `data/blocks/<aaaa>.db`.
+  2. Se não existirem, `BlockTemplateLoader` procura `templates/<1-7>.json` -> `templates/default.json` -> fallback programático com **48 blocos vazios de 30 em 30 minutos (`00:00`, `00:30`, ..., `23:30`)**.
+  3. Os blocos gerados são gravados em `aaaa.db` numa única transação.
+- **Bootstrap seguro**: Na primeira execução, `DataBootstrap::initialize()` cria `data/blocks/templates/` e grava `default.json` (48 blocos vazios de 30 min) **somente se o arquivo ainda não existir**.
+
+### Schema SQLite (`blocks` e `insertions`)
+
+Os bancos `aaaa.db` utilizam `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL`, `PRAGMA synchronous = NORMAL` e `PRAGMA user_version = 1`.
+
+1. **Tabela `blocks`**:
+   - `id` (`TEXT PRIMARY KEY`, UUID), `block_date` (`YYYY-MM-DD`), `block_time` (`HH:mm`), `title`, `origin` (`'server' | 'manual' | 'template'`), `server_block_id`, `is_locally_modified`, `created_at`, `updated_at`.
+2. **Tabela `insertions`**:
+   - `id` (`TEXT PRIMARY KEY`, UUID do `PlaylistItem`), `block_id` (`FK -> blocks(id) ON DELETE CASCADE`), `section` (`'commercial' | 'music'`), `position` (`INTEGER`, ordem `0..N-1` dentro da seção), `item_type` (`'media' | 'command'`), `media_type`, `title`, `path`, `command_type`, `command_id`, `duration_ms`.
+   - **Mixagem por inserção**: `has_custom_mix` + pontos de corte, mixagem, fade e envelope (`start_point_ms`, `end_point_ms`, `mix_start_ms`, `mix_end_ms`, `fade_in_end_ms`, `fade_out_start_ms`, `start_volume`, `end_volume`, `vol_up_start_ms`, `vol_up_end_ms`, `vol_down_start_ms`, `vol_down_end_ms`).
+   - **Origem e preparo para M17/M18**: `origin` (`'server' | 'manual' | 'template'`), `server_insertion_id`, `author`, `is_locally_modified` e `is_removed` (*soft-delete*).
+   - **Regras de remoção**: Itens com origem `'manual'` ou `'template'` são removidos fisicamente; itens com origem `'server'` sofrem *soft-delete* (`is_removed = 1`, `is_locally_modified = 1`) para que o futuro merge não-destrutivo (M18) respeite remoções locais.
+   - **Sem estado transitório de execução**: O banco armazena somente a grade programada — status como `Playing`, `Mixing` ou `Finished` não são gravados na tabela de inserções (ao abrir a programação, todos os itens carregam como `Default`; a auditoria de execução pertence ao M17).
+
+### Referência Portável de Mídias (`catalog://<folderId>/<arquivo>`)
+
+- Mídias arrastadas do Catálogo para a Playlist (e opcionalmente nos modelos JSON) armazenam o caminho no formato simbólico `catalog://<folderId>/<arquivo>` (ex.: `catalog://dance/Musica.mp3`).
+- O mesmo campo `path` continua aceitando caminhos absolutos tradicionais para mídias fora do catálogo.
+- O `MediaPathResolver::resolveMediaFile()` identifica o prefixo `catalog://`, localiza a pasta pelo `id` em `catalog.json` e aplica automaticamente a cascata `path` primário -> `mirrorPaths` (e, futuramente no M18, streaming via `NaxServer`), tornando os blocos 100% portáveis entre Windows, Linux e estações com espelhos locais diferentes.
+
+---
+
 ## 🎵 Resolução de Arquivos de Mídia em Cascata (Rede e Espelho Local)
 
 O `NaxServer` também atua como servidor de arquivos na rede local, permitindo que qualquer computador na mesma rede execute o Flow sem precisar ter todo o acervo musical duplicado localmente. Ao mesmo tempo, computadores de estúdio principal podem manter um espelho local do acervo para máxima segurança.

@@ -120,9 +120,10 @@ QByteArray data;
 QDataStream stream(&data, QIODevice::WriteOnly);
 stream << item.title << item.path << item.rawMediaType() << item.durationMs
        << static_cast<qint8>(item.itemType)
-       << static_cast<qint8>(item.commandType) << item.commandId;
+       << static_cast<qint8>(item.commandType) << item.commandId
+       << item.folderId;
 mime->setData("application/x-catalog-item", data);
 ```
 
-A **Playlist (`PlaylistView`)** aceita tanto arquivos de áudio quanto itens de Comando, enquanto a **Cartucheira (`CartWallView`)** aceita apenas arquivos de áudio (rejeitando itens com `MediaType::Command`).
+A **Playlist (`PlaylistView`)** aceita tanto arquivos de áudio quanto itens de Comando, enquanto a **Cartucheira (`CartWallView`)** aceita apenas arquivos de áudio (rejeitando itens com `MediaType::Command`). Quando o `folderId` está presente no payload, a `PlaylistView` converte o destino para a URI portável `catalog://<folderId>/<arquivo>` antes de inserir no modelo.
 

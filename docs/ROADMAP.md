@@ -38,6 +38,7 @@ Abaixo estão listados os marcos de desenvolvimento do **NaxStudio Flow**, os ch
 | **M20** | Exportação automática dos metadados da faixa no ar em arquivo `.txt` para integração com geradores de RDS e transmissores de Streaming Online.<br>**Docs:** [Exportação RDS / Streaming](modules/integrations-and-tools.md#-exportação-de-metadados-para-rds-e-streaming-online-txt) | 🔴 |
 | **M21** | Integração com o OBS Studio via protocolo WebSocket (`obs-websocket`) para troca automatizada de cenas, controle de fontes e execução de comandos da playlist.<br>**Docs:** [Integração OBS Studio](modules/integrations-and-tools.md#-integração-com-obs-studio-via-websocket) · [Comandos na Playlist](modules/playlist.md#-anatomia-de-um-bloco-na-playlist) | 🔴 |
 | **M22** | Desenvolvimento de engine de áudio própria utilizando diretamente as bibliotecas do FFmpeg para substituir o `Qt6::Multimedia` (planejado para a versão 2.0.0).<br>**Docs:** [Motor de Áudio (Visão v2.0)](architecture/audio-engine.md) | 🔴 |
+| **M23** | Sistema de salvamento local de blocos (*Offline-First*) em SQLite particionado por ano (`data/blocks/aaaa.db`), modelos de programação JSON (`data/blocks/templates/<1-7>.json` e `default.json` com 48 blocos de 30 min), referências portáveis `catalog://<folderId>/<arquivo>`, rastreamento de origem (`server` / `manual` / `template`) com *soft-delete* para merge futuro e sincronização automática das edições da Playlist.<br>**Docs:** [Armazenamento Local de Blocos](architecture/server-sync-and-storage.md#-armazenamento-local-de-blocos-datablocksaaaadb-e-templates) · [Playlist](modules/playlist.md#-carregamento-dinâmico-de-blocos-persistência-local-abrir-programação-e-retenção-de-histórico) | ✅ |
 
 ---
 
@@ -46,6 +47,7 @@ Abaixo estão listados os marcos de desenvolvimento do **NaxStudio Flow**, os ch
 O objetivo do **Primeiro Beta** é entregar toda a operação local de estúdio funcional, permitindo programar, mixar e transmitir blocos musicais, comerciais e cartucheira sem dados mockados:
 
 - [x] Estrutura de diretórios `Flow/bin/` e `Flow/data/` ativa por padrão.
+- [x] Sistema de salvamento local de blocos (*Offline-First*) em SQLite anual (`data/blocks/aaaa.db`) e modelos JSON (`data/blocks/templates/`), com sincronização automática da Playlist e suporte a URIs `catalog://<folderId>/<arquivo>`.
 - [x] Reprodução contínua da Playlist no `PlaylistManager` com rodízio dos 3 players, sincronismo antecipado ($\text{mixEnd} \leftrightarrow \text{mixStart}$) e pré-carregamento dinâmico.
 - [ ] Carregamento dinâmico da Playlist e botão de *Abrir Programação* por data/hora.
 - [x] Controles de transporte (`Play`, `Pause`, `Stop`, `Next`) e atualização da barra de progresso em tempo real na Playlist.

@@ -71,9 +71,11 @@ Para impedir acidentes durante a transmissão ao vivo:
 
 ---
 
-## 🔄 Carregamento Dinâmico de Blocos, "Abrir Programação" e Retenção de Histórico
+## 🔄 Carregamento Dinâmico de Blocos, Persistência Local, "Abrir Programação" e Retenção de Histórico
 
-Para manter a visualização limpa e o consumo de memória enxuto durante transmissões 24/7, a Playlist opera como uma **janela deslizante dinâmica**:
+Na inicialização do `Flow`, o controlador `PlaylistBlockSync` carrega os blocos do dia atual diretamente do repositório SQLite anual (`data/blocks/<aaaa>.db`) — criando o dia automaticamente a partir de `data/blocks/templates/` caso ainda não exista — e posiciona a grade a partir do **bloco atual em andamento** (último bloco com horário menor ou igual ao horário atual; ex.: às `14:05` inicia em `14:00`). Todas as alterações feitas pelo operador (inserção de mídias/comandos, reordenação, movimentação entre seções/blocos, remoção e edição de mixagem no `MixEditor`) são sincronizadas automaticamente em tempo real com o banco local.
+
+Para manter a visualização limpa e o consumo de memória enxuto durante transmissões 24/7, a Playlist opera como uma **janela deslizante dinâmica** *(janela futura e retenção de histórico previstas no M8)*:
 
 1. **Botão "Abrir Programação"**:
    - Permite ao operador escolher uma data e horário específicos (por exemplo, `07/11 às 21h55`).

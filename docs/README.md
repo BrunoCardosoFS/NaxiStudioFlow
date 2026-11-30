@@ -20,6 +20,7 @@ Bem-vindo à documentação técnica do **NaxStudio Flow**. Abaixo está o sumá
     - [Estrutura de Instalação e Diretório `data/`](architecture/overview.md#-estrutura-de-instalação-e-diretório-data)
   - [Sincronização com NaxServer e Armazenamento Local](architecture/server-sync-and-storage.md)
     - [Dinâmica Servidor vs. Operação Local (`data/`)](architecture/server-sync-and-storage.md#-dinâmica-servidor-vs-operação-local-data)
+    - [Armazenamento Local de Blocos (`data/blocks/aaaa.db` e `templates/`)](architecture/server-sync-and-storage.md#-armazenamento-local-de-blocos-datablocksaaaadb-e-templates)
     - [Resolução de Arquivos de Mídia em Cascata (Rede e Espelho Local)](architecture/server-sync-and-storage.md#-resolução-de-arquivos-de-mídia-em-cascata-rede-e-espelho-local)
     - [Hierarquia de Metadados de Mixagem (`musica.mp3.json` vs. Inserção)](architecture/server-sync-and-storage.md#-hierarquia-de-metadados-de-mixagem-musicamp3json-vs-inserção)
     - [Escopo de Armazenamento dos Perfis e Cartucheira](architecture/server-sync-and-storage.md#-escopo-de-armazenamento-dos-perfis-e-cartucheira)

@@ -77,9 +77,9 @@ flowchart TD
 - Contém:
   - [`models.h`](../../src/core/models.h): Estruturas centrais (`PlaylistItem`), enums de domínio (`MediaType`, `ItemType`, `BlockType`, `PlaylistStatus`, `PlaylistItemStatus`) e *Roles* (`PlaylistItemRoles`).
   - `catalog/`: Repositório de leitura de JSON (`CatalogRepository`), scanner multithread assíncrono (`CatalogScanner` e `CatalogScannerWorker`) e modelos de lista (`FolderListModel` e `CatalogListModel`).
-  - `playlist/`: Gerenciador de execução contínua (`PlaylistManager`), modelo de dados e cálculo de blocos (`PlaylistListModel`) e controle individual de reprodução/fade (`player/PlayerManager`).
+  - `playlist/`: Gerenciador de execução contínua (`PlaylistManager`), modelo de dados e cálculo de blocos (`PlaylistListModel`), sincronização automática com o repositório local (`PlaylistBlockSync`) e controle individual de reprodução/fade (`player/PlayerManager`).
   - `cartwall/`: Estrutura de slot (`CartItem`) e modelo tabular linear mapeado em grade (`CartWallTableModel`).
-  - `storage/`: Resolução portátil do diretório de dados (`AppPaths`), módulo de inicialização segura na primeira execução (`DataBootstrap`) e resolução em cascata de diretórios e arquivos de mídia entre caminho primário e espelhos locais (`MediaPathResolver`).
+  - `storage/`: Resolução portátil do diretório de dados (`AppPaths`), módulo de inicialização segura na primeira execução (`DataBootstrap`), resolução em cascata de diretórios e arquivos de mídia entre caminho primário, espelhos locais e URIs `catalog://` (`MediaPathResolver`), modelos de persistência (`BlockModels`), carregador de templates (`BlockTemplateLoader`) e repositório SQLite anual (`BlockRepository`).
   - `utils/`: Funções puras de formatação de tempo (`TimeUtils`).
 
 ### 3. `src/ui/` - Interface Gráfica (Views, Delegates e Docks)
@@ -122,7 +122,9 @@ Flow/
 ├── bin/                      # Executável principal (flow / flow.exe), libs/DLLs e plugins Qt
 ├── data/                     # Diretório raiz de persistência local (resolvido como ../data)
 │   ├── catalog.json          # Catálogo local das pastas, comandos e mirror paths
-│   ├── blocks/               # Arquivos de blocos de programação salvos localmente
+│   ├── blocks/               # Bancos SQLite anuais (aaaa.db) e modelos JSON em templates/
+│   │   ├── templates/        # Modelos de programação (<1-7>.json e default.json)
+│   │   └── <aaaa>.db         # Grade de blocos e inserções particionada por ano
 │   ├── profiles/             # Arquivos JSON de cada perfil (permissões + cartucheira)
 │   ├── logs/                 # Histórico detalhado de reprodução (auditoria/ECAD) e logs .txt
 │   └── config/               # Configurações locais da estação (placas de áudio, rede, etc.)
