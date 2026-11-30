@@ -1,6 +1,7 @@
 #ifndef MODELS_H
 #define MODELS_H
 
+#include <QDate>
 #include <QList>
 #include <QString>
 #include <QUuid>
@@ -93,6 +94,40 @@ enum class BlockType {
   Commercial,
 };
 
+enum class ItemOrigin : qint8 {
+  Manual = 0,
+  Server = 1,
+  Template = 2,
+};
+
+inline ItemOrigin
+itemOriginFromString(const QString &name,
+                     ItemOrigin fallback = ItemOrigin::Manual) {
+  const QString normalized = name.trimmed().toLower();
+  if (normalized == QStringLiteral("server")) {
+    return ItemOrigin::Server;
+  }
+  if (normalized == QStringLiteral("template")) {
+    return ItemOrigin::Template;
+  }
+  if (normalized == QStringLiteral("manual")) {
+    return ItemOrigin::Manual;
+  }
+  return fallback;
+}
+
+inline QString itemOriginToString(ItemOrigin origin) {
+  switch (origin) {
+  case ItemOrigin::Server:
+    return QStringLiteral("server");
+  case ItemOrigin::Template:
+    return QStringLiteral("template");
+  case ItemOrigin::Manual:
+  default:
+    return QStringLiteral("manual");
+  }
+}
+
 enum class PlaylistItemStatus {
   Default,
   Next,
@@ -138,7 +173,13 @@ enum PlaylistItemRoles {
   MarkerTextRole,
 
   CommandTypeRole,
-  CommandIdRole
+  CommandIdRole,
+
+  OriginRole,
+  ServerIdRole,
+  AuthorRole,
+  BlockDateRole,
+  HasCustomMixRole
 };
 
 struct PlaylistItem {
@@ -180,6 +221,13 @@ struct PlaylistItem {
   qint64 totalDurationMs = 0;
   int itemsCount = 0;
   QString markerText;
+
+  QDate blockDate;
+  ItemOrigin origin = ItemOrigin::Manual;
+  QString serverId;
+  QString author;
+  bool hasCustomMix = false;
+  bool isLocallyModified = false;
 
   bool isEntry() const {
     return type == ItemType::Media || type == ItemType::Command;

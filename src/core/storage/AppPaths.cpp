@@ -48,6 +48,34 @@ QString AppPaths::blocksDir(const QString &dataDir) {
   return QDir(dataDir).filePath(QStringLiteral("blocks"));
 }
 
+QString AppPaths::blockTemplatesDir(const QString &dataDir) {
+  return QDir(blocksDir(dataDir)).filePath(QStringLiteral("templates"));
+}
+
+QString AppPaths::defaultBlockTemplatePath(const QString &dataDir) {
+  return QDir(blockTemplatesDir(dataDir))
+      .filePath(QStringLiteral("default.json"));
+}
+
+QString AppPaths::weekdayBlockTemplatePath(const QString &dataDir,
+                                           int weekdaySundayFirst) {
+  return QDir(blockTemplatesDir(dataDir))
+      .filePath(QStringLiteral("%1.json").arg(weekdaySundayFirst));
+}
+
+QString AppPaths::blocksYearDatabasePath(const QString &dataDir, int year) {
+  return QDir(blocksDir(dataDir))
+      .filePath(QStringLiteral("%1.db").arg(year, 4, 10, QLatin1Char('0')));
+}
+
+int AppPaths::weekdayNumberSundayFirst(const QDate &date) {
+  if (!date.isValid()) {
+    return 1;
+  }
+  // QDate::dayOfWeek(): 1=Mon..7=Sun -> convert to 1=Sun, 2=Mon..7=Sat
+  return (date.dayOfWeek() % 7) + 1;
+}
+
 QString AppPaths::profilesDir(const QString &dataDir) {
   return QDir(dataDir).filePath(QStringLiteral("profiles"));
 }
@@ -64,7 +92,15 @@ QByteArray AppPaths::defaultCatalogJson() {
   return DataBootstrap::defaultCatalogJson();
 }
 
-bool AppPaths::ensureDataStructure(const QString &dataDir,
-                                   bool createDefaultCatalog) {
-  return DataBootstrap::initialize(dataDir, createDefaultCatalog).ok;
+QByteArray AppPaths::defaultBlockTemplateJson() {
+  return DataBootstrap::defaultBlockTemplateJson();
 }
+
+bool AppPaths::ensureDataStructure(const QString &dataDir,
+                                   bool createDefaultCatalog,
+                                   bool createDefaultBlockTemplate) {
+                                     return DataBootstrap::initialize(
+                                                dataDir, createDefaultCatalog,
+                                                createDefaultBlockTemplate)
+                                         .ok;
+                                   }

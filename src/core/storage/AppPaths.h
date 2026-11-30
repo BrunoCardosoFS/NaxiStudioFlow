@@ -2,6 +2,7 @@
 #define APPPATHS_H
 
 #include <QByteArray>
+#include <QDate>
 #include <QString>
 
 class QSettings;
@@ -18,13 +19,21 @@ public:
 
   static QString catalogFilePath(const QString &dataDir);
   static QString blocksDir(const QString &dataDir);
+  static QString blockTemplatesDir(const QString &dataDir);
+  static QString defaultBlockTemplatePath(const QString &dataDir);
+  static QString weekdayBlockTemplatePath(const QString &dataDir,
+                                          int weekdaySundayFirst);
+  static QString blocksYearDatabasePath(const QString &dataDir, int year);
+  static int weekdayNumberSundayFirst(const QDate &date);
   static QString profilesDir(const QString &dataDir);
   static QString logsDir(const QString &dataDir);
   static QString configDir(const QString &dataDir);
 
   static QByteArray defaultCatalogJson();
+  static QByteArray defaultBlockTemplateJson();
   static bool ensureDataStructure(const QString &dataDir,
-                                  bool createDefaultCatalog = true);
+                                  bool createDefaultCatalog = true,
+                                  bool createDefaultBlockTemplate = true);
 };
 
 #endif // APPPATHS_H

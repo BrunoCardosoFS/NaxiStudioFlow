@@ -15,8 +15,10 @@ struct DataBootstrapResult {
 class DataBootstrap {
 public:
   static QByteArray defaultCatalogJson();
+  static QByteArray defaultBlockTemplateJson();
   static DataBootstrapResult initialize(const QString &dataDir,
-                                        bool createDefaultCatalog = true);
+                                        bool createDefaultCatalog = true,
+                                        bool createDefaultBlockTemplate = true);
 };
 
 #endif // DATABOOTSTRAP_H
