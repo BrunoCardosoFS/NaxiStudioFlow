@@ -32,6 +32,7 @@ target_include_directories(test_playlist_manager PRIVATE
 target_link_libraries(test_playlist_manager PRIVATE
     Qt6::Core
     Qt6::Multimedia
+    Qt6::Sql
     Qt6::Test
     Qt6::Widgets
 )
@@ -214,3 +215,48 @@ target_link_libraries(test_storage_and_mirrors PRIVATE
 )
 
 add_test(NAME StorageAndMirrorsTests COMMAND test_storage_and_mirrors)
+
+qt_add_executable(test_block_storage
+    test_block_storage.cpp
+    ${PROJECT_SOURCE_DIR}/src/core/models.h
+    ${PROJECT_SOURCE_DIR}/src/core/catalog/CatalogItem.h
+    ${PROJECT_SOURCE_DIR}/src/core/catalog/CatalogListModel.cpp
+    ${PROJECT_SOURCE_DIR}/src/core/catalog/CatalogListModel.h
+    ${PROJECT_SOURCE_DIR}/src/core/catalog/FolderItem.h
+    ${PROJECT_SOURCE_DIR}/src/core/playlist/PlaylistBlockSync.cpp
+    ${PROJECT_SOURCE_DIR}/src/core/playlist/PlaylistBlockSync.h
+    ${PROJECT_SOURCE_DIR}/src/core/playlist/PlaylistListModel.cpp
+    ${PROJECT_SOURCE_DIR}/src/core/playlist/PlaylistListModel.h
+    ${PROJECT_SOURCE_DIR}/src/core/storage/AppPaths.cpp
+    ${PROJECT_SOURCE_DIR}/src/core/storage/AppPaths.h
+    ${PROJECT_SOURCE_DIR}/src/core/storage/BlockModels.h
+    ${PROJECT_SOURCE_DIR}/src/core/storage/BlockRepository.cpp
+    ${PROJECT_SOURCE_DIR}/src/core/storage/BlockRepository.h
+    ${PROJECT_SOURCE_DIR}/src/core/storage/BlockTemplateLoader.cpp
+    ${PROJECT_SOURCE_DIR}/src/core/storage/BlockTemplateLoader.h
+    ${PROJECT_SOURCE_DIR}/src/core/storage/DataBootstrap.cpp
+    ${PROJECT_SOURCE_DIR}/src/core/storage/DataBootstrap.h
+    ${PROJECT_SOURCE_DIR}/src/core/storage/MediaPathResolver.cpp
+    ${PROJECT_SOURCE_DIR}/src/core/storage/MediaPathResolver.h
+    ${PROJECT_SOURCE_DIR}/src/core/utils/TimeUtils.cpp
+    ${PROJECT_SOURCE_DIR}/src/core/utils/TimeUtils.h
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/playlist/PlaylistItemDelegate.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/playlist/PlaylistItemDelegate.h
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/playlist/PlaylistView.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/playlist/PlaylistView.h
+    ${PROJECT_SOURCE_DIR}/src/resources/app.qrc
+)
+
+target_include_directories(test_block_storage PRIVATE
+    ${PROJECT_SOURCE_DIR}/src
+)
+
+target_link_libraries(test_block_storage PRIVATE
+    Qt6::Core
+    Qt6::Multimedia
+    Qt6::Sql
+    Qt6::Test
+    Qt6::Widgets
+)
+
+add_test(NAME BlockStorageTests COMMAND test_block_storage)

@@ -126,9 +126,8 @@ bool writeSilentWav(const QString &filePath, int durationMs = 500) {
   constexpr quint32 sampleRate = 8000;
   constexpr quint16 channels = 1;
   constexpr quint16 bitsPerSample = 16;
-  const quint32 totalSamples =
-      static_cast<quint32>((static_cast<quint64>(sampleRate) * durationMs) /
-                           1000ULL);
+  const quint32 totalSamples = static_cast<quint32>(
+      (static_cast<quint64>(sampleRate) * durationMs) / 1000ULL);
   const quint32 dataBytes = totalSamples * channels * (bitsPerSample / 8);
   const quint32 byteRate = sampleRate * channels * (bitsPerSample / 8);
   const quint16 blockAlign = channels * (bitsPerSample / 8);
@@ -188,7 +187,8 @@ void TestStorageAndMirrors::testAppPathsResolutionPrecedenceAndLegacyIgnore() {
   const QString expectedDefaultData =
       QDir::cleanPath(tempDir.filePath(QStringLiteral("Flow/data")));
 
-  // Default resolves to ../data relative to binary dir without writing QSettings
+  // Default resolves to ../data relative to binary dir without writing
+  // QSettings
   const QString iniPath = tempDir.filePath(QStringLiteral("settings.ini"));
   QSettings settings(iniPath, QSettings::IniFormat);
   settings.setValue(QStringLiteral("db"),
@@ -197,9 +197,11 @@ void TestStorageAndMirrors::testAppPathsResolutionPrecedenceAndLegacyIgnore() {
 
   QCOMPARE(AppPaths::resolveDataDir(&settings, appBinDir, QString()),
            expectedDefaultData);
-  QVERIFY(!settings.contains(QString::fromLatin1(AppPaths::kDataDirSettingsKey)));
+  QVERIFY(
+      !settings.contains(QString::fromLatin1(AppPaths::kDataDirSettingsKey)));
 
-  // Explicit dataDir in QSettings overrides default ../data (legacy "db" still ignored)
+  // Explicit dataDir in QSettings overrides default ../data (legacy "db" still
+  // ignored)
   const QString customSettingsData =
       QDir::cleanPath(tempDir.filePath(QStringLiteral("custom_settings_data")));
   settings.setValue(QString::fromLatin1(AppPaths::kDataDirSettingsKey),
@@ -224,14 +226,16 @@ void TestStorageAndMirrors::testAppPathsEnsureDataStructureAndBootstrap() {
 
   const DataBootstrapResult initRes = DataBootstrap::initialize(dataDir, true);
   QVERIFY2(initRes.ok, qPrintable(initRes.errorMessage));
-  QCOMPARE(initRes.createdDirs.size(), 4);
-  QCOMPARE(initRes.createdFiles.size(), 1);
+  QCOMPARE(initRes.createdDirs.size(), 5);
+  QCOMPARE(initRes.createdFiles.size(), 2);
 
   QVERIFY(QFileInfo::exists(dataDir));
   QVERIFY(QFileInfo(AppPaths::blocksDir(dataDir)).isDir());
+  QVERIFY(QFileInfo(AppPaths::blockTemplatesDir(dataDir)).isDir());
   QVERIFY(QFileInfo(AppPaths::profilesDir(dataDir)).isDir());
   QVERIFY(QFileInfo(AppPaths::logsDir(dataDir)).isDir());
   QVERIFY(QFileInfo(AppPaths::configDir(dataDir)).isDir());
+  QVERIFY(QFileInfo(AppPaths::defaultBlockTemplatePath(dataDir)).isFile());
 
   const QString catalogFile = AppPaths::catalogFilePath(dataDir);
   QVERIFY(QFileInfo(catalogFile).isFile());
@@ -244,14 +248,18 @@ void TestStorageAndMirrors::testAppPathsEnsureDataStructureAndBootstrap() {
   QCOMPARE(folders[0].items.size(), 1);
   QCOMPARE(folders[0].items[0].commandType, CommandType::Pause);
 
-  // 2. Existing user data (catalog.json + files inside blocks/config) must be preserved
-  const QByteArray customCatalog = R"({"version":1,"folders":[{"id":"custom","title":"Custom","path":"C:/custom","type":"music"}]})";
+  // 2. Existing user data (catalog.json + files inside blocks/config) must be
+  // preserved
+  const QByteArray customCatalog =
+      R"({"version":1,"folders":[{"id":"custom","title":"Custom","path":"C:/custom","type":"music"}]})";
   QVERIFY(writeFile(catalogFile, customCatalog));
   const QString userBlockFile =
-      QDir(AppPaths::blocksDir(dataDir)).filePath(QStringLiteral("2026-11-27.json"));
+      QDir(AppPaths::blocksDir(dataDir))
+          .filePath(QStringLiteral("2026-11-27.json"));
   QVERIFY(writeFile(userBlockFile, QByteArray("{\"block\":1}")));
 
-  const DataBootstrapResult secondRes = DataBootstrap::initialize(dataDir, true);
+  const DataBootstrapResult secondRes =
+      DataBootstrap::initialize(dataDir, true);
   QVERIFY(secondRes.ok);
   QVERIFY(secondRes.createdDirs.isEmpty());
   QVERIFY(secondRes.createdFiles.isEmpty());
@@ -261,9 +269,11 @@ void TestStorageAndMirrors::testAppPathsEnsureDataStructureAndBootstrap() {
   QCOMPARE(after[0].id, QStringLiteral("custom"));
   QVERIFY(QFileInfo::exists(userBlockFile));
 
-  // 3. Partial recovery: removing only logs/ recreates only logs/ without touching catalog.json
+  // 3. Partial recovery: removing only logs/ recreates only logs/ without
+  // touching catalog.json
   QVERIFY(QDir(dataDir).rmdir(QStringLiteral("logs")));
-  const DataBootstrapResult partialRes = DataBootstrap::initialize(dataDir, true);
+  const DataBootstrapResult partialRes =
+      DataBootstrap::initialize(dataDir, true);
   QVERIFY(partialRes.ok);
   QCOMPARE(partialRes.createdDirs.size(), 1);
   QCOMPARE(partialRes.createdDirs.first(),
@@ -273,7 +283,8 @@ void TestStorageAndMirrors::testAppPathsEnsureDataStructureAndBootstrap() {
            QStringLiteral("custom"));
 }
 
-void TestStorageAndMirrors::testCatalogRepositoryMirrorParsingAndDeduplication() {
+void TestStorageAndMirrors::
+    testCatalogRepositoryMirrorParsingAndDeduplication() {
   QTemporaryDir tempDir;
   QVERIFY(tempDir.isValid());
 
@@ -305,15 +316,19 @@ void TestStorageAndMirrors::testCatalogRepositoryMirrorParsingAndDeduplication()
                               .toUtf8();
 
   QVERIFY(writeFile(AppPaths::catalogFilePath(tempDir.path()), json));
-  const QVector<FolderItem> loaded = CatalogRepository::loadFolders(tempDir.path());
+  const QVector<FolderItem> loaded =
+      CatalogRepository::loadFolders(tempDir.path());
   QCOMPARE(loaded.size(), 2);
 
   QCOMPARE(loaded[0].mirrorPaths.size(), 1);
-  QCOMPARE(loaded[0].mirrorPaths[0], MediaPathResolver::normalizePath(mirror1Dir));
+  QCOMPARE(loaded[0].mirrorPaths[0],
+           MediaPathResolver::normalizePath(mirror1Dir));
 
   QCOMPARE(loaded[1].mirrorPaths.size(), 2);
-  QCOMPARE(loaded[1].mirrorPaths[0], MediaPathResolver::normalizePath(mirror1Dir));
-  QCOMPARE(loaded[1].mirrorPaths[1], MediaPathResolver::normalizePath(mirror2Dir));
+  QCOMPARE(loaded[1].mirrorPaths[0],
+           MediaPathResolver::normalizePath(mirror1Dir));
+  QCOMPARE(loaded[1].mirrorPaths[1],
+           MediaPathResolver::normalizePath(mirror2Dir));
 }
 
 void TestStorageAndMirrors::testFolderListModelResolutionRolesAndTooltips() {
@@ -321,13 +336,16 @@ void TestStorageAndMirrors::testFolderListModelResolutionRolesAndTooltips() {
   QVERIFY(tempDir.isValid());
 
   const QString primaryOk = tempDir.filePath(QStringLiteral("primary_ok"));
-  const QString primaryMissing = tempDir.filePath(QStringLiteral("primary_missing"));
+  const QString primaryMissing =
+      tempDir.filePath(QStringLiteral("primary_missing"));
   const QString mirrorOk = tempDir.filePath(QStringLiteral("mirror_ok"));
-  const QString mirrorMissing = tempDir.filePath(QStringLiteral("mirror_missing"));
+  const QString mirrorMissing =
+      tempDir.filePath(QStringLiteral("mirror_missing"));
   QVERIFY(QDir().mkpath(primaryOk));
   QVERIFY(QDir().mkpath(mirrorOk));
 
-  const QByteArray json = QStringLiteral(R"({
+  const QByteArray json =
+      QStringLiteral(R"({
     "version": 1,
     "folders": [
       {
@@ -353,8 +371,8 @@ void TestStorageAndMirrors::testFolderListModelResolutionRolesAndTooltips() {
       }
     ]
   })")
-                              .arg(primaryOk, primaryMissing, mirrorOk, mirrorMissing)
-                              .toUtf8();
+          .arg(primaryOk, primaryMissing, mirrorOk, mirrorMissing)
+          .toUtf8();
   QVERIFY(writeFile(AppPaths::catalogFilePath(tempDir.path()), json));
 
   FolderListModel model;
@@ -369,21 +387,24 @@ void TestStorageAndMirrors::testFolderListModelResolutionRolesAndTooltips() {
            MediaPathResolver::normalizePath(primaryOk));
   QCOMPARE(primaryIdx.data(FolderUsingMirrorRole).toBool(), false);
   QCOMPARE(primaryIdx.data(FolderAccessibleRole).toBool(), true);
-  QVERIFY(primaryIdx.data(Qt::ToolTipRole).toString().contains(
-      MediaPathResolver::normalizePath(primaryOk)));
+  QVERIFY(primaryIdx.data(Qt::ToolTipRole)
+              .toString()
+              .contains(MediaPathResolver::normalizePath(primaryOk)));
 
   QCOMPARE(mirrorIdx.data(FolderActivePathRole).toString(),
            MediaPathResolver::normalizePath(mirrorOk));
   QCOMPARE(mirrorIdx.data(FolderUsingMirrorRole).toBool(), true);
   QCOMPARE(mirrorIdx.data(FolderAccessibleRole).toBool(), true);
-  QVERIFY(mirrorIdx.data(Qt::ToolTipRole).toString().contains(
-      QStringLiteral("Espelho local")));
+  QVERIFY(mirrorIdx.data(Qt::ToolTipRole)
+              .toString()
+              .contains(QStringLiteral("Espelho local")));
 
   QCOMPARE(offlineIdx.data(FolderActivePathRole).toString(), QString());
   QCOMPARE(offlineIdx.data(FolderUsingMirrorRole).toBool(), false);
   QCOMPARE(offlineIdx.data(FolderAccessibleRole).toBool(), false);
-  QVERIFY(offlineIdx.data(Qt::ToolTipRole).toString().contains(
-      QStringLiteral("Caminho indisponível")));
+  QVERIFY(offlineIdx.data(Qt::ToolTipRole)
+              .toString()
+              .contains(QStringLiteral("Caminho indisponível")));
 
   QCOMPARE(model.mediaFolders().size(), 3);
 }
@@ -392,11 +413,16 @@ void TestStorageAndMirrors::testCatalogScannerLocalAndGlobalMirrorCascade() {
   QTemporaryDir tempDir;
   QVERIFY(tempDir.isValid());
 
-  const QString primaryOnline = tempDir.filePath(QStringLiteral("primary_online"));
-  const QString mirrorFallback = tempDir.filePath(QStringLiteral("mirror_fallback"));
-  const QString mirrorSecond = tempDir.filePath(QStringLiteral("mirror_second"));
-  const QString missingPrimary = tempDir.filePath(QStringLiteral("missing_primary"));
-  const QString missingMirror = tempDir.filePath(QStringLiteral("missing_mirror"));
+  const QString primaryOnline =
+      tempDir.filePath(QStringLiteral("primary_online"));
+  const QString mirrorFallback =
+      tempDir.filePath(QStringLiteral("mirror_fallback"));
+  const QString mirrorSecond =
+      tempDir.filePath(QStringLiteral("mirror_second"));
+  const QString missingPrimary =
+      tempDir.filePath(QStringLiteral("missing_primary"));
+  const QString missingMirror =
+      tempDir.filePath(QStringLiteral("missing_mirror"));
 
   QVERIFY(writeFile(primaryOnline + QStringLiteral("/PrimaryTrack.mp3"),
                     QByteArray("p")));
@@ -444,52 +470,52 @@ void TestStorageAndMirrors::testCatalogScannerLocalAndGlobalMirrorCascade() {
 
   CatalogWidget widget;
   widget.setDatabasePath(tempDir.path());
-  auto *foldersView = widget.findChild<QListView *>(QStringLiteral("FoldersListView"));
-  auto *btnGlobal = widget.findChild<QPushButton *>(QStringLiteral("SearchGlobal"));
+  auto *foldersView =
+      widget.findChild<QListView *>(QStringLiteral("FoldersListView"));
+  auto *btnGlobal =
+      widget.findChild<QPushButton *>(QStringLiteral("SearchGlobal"));
   QVERIFY(foldersView && btnGlobal);
 
   // Activate CascadeMirror -> must scan mirrorFallback
-  const QModelIndex cascadeIdx =
-      widget.folderModel()->indexForId(QStringLiteral("cascade-first-missing-mirror"));
+  const QModelIndex cascadeIdx = widget.folderModel()->indexForId(
+      QStringLiteral("cascade-first-missing-mirror"));
   QVERIFY(cascadeIdx.isValid());
   QSignalSpy resetSpy(widget.catalogModel(), &QAbstractItemModel::modelReset);
   foldersView->setCurrentIndex(cascadeIdx);
-  QTRY_VERIFY_WITH_TIMEOUT(
-      !widget.catalogModel()->isLoading() && widget.catalogModel()->rowCount() == 1,
-      3000);
+  QTRY_VERIFY_WITH_TIMEOUT(!widget.catalogModel()->isLoading() &&
+                               widget.catalogModel()->rowCount() == 1,
+                           3000);
   QCOMPARE(widget.catalogModel()->itemAt(0)->title,
            QStringLiteral("MirrorTrack.mp3"));
   QCOMPARE(widget.currentOpenFolder(),
            MediaPathResolver::normalizePath(mirrorFallback));
 
   // Activate MirrorOnly (no primary path at all, only mirrorPath)
-  const QModelIndex mirrorOnlyIdx =
-      widget.folderModel()->indexForId(QStringLiteral("mirror-only-no-primary"));
+  const QModelIndex mirrorOnlyIdx = widget.folderModel()->indexForId(
+      QStringLiteral("mirror-only-no-primary"));
   QVERIFY(mirrorOnlyIdx.isValid());
   foldersView->setCurrentIndex(mirrorOnlyIdx);
-  QTRY_VERIFY_WITH_TIMEOUT(
-      !widget.catalogModel()->isLoading() &&
-          widget.catalogModel()->rowCount() == 1 &&
-          widget.catalogModel()->itemAt(0)->title ==
-              QStringLiteral("SecondMirrorOnly.mp3"),
-      3000);
+  QTRY_VERIFY_WITH_TIMEOUT(!widget.catalogModel()->isLoading() &&
+                               widget.catalogModel()->rowCount() == 1 &&
+                               widget.catalogModel()->itemAt(0)->title ==
+                                   QStringLiteral("SecondMirrorOnly.mp3"),
+                           3000);
 
   // Activate AllOffline -> must safely resolve empty without crashing
   const QModelIndex offlineIdx =
       widget.folderModel()->indexForId(QStringLiteral("all-offline"));
   QVERIFY(offlineIdx.isValid());
   foldersView->setCurrentIndex(offlineIdx);
-  QTRY_VERIFY_WITH_TIMEOUT(
-      !widget.catalogModel()->isLoading() && widget.catalogModel()->rowCount() == 0,
-      3000);
+  QTRY_VERIFY_WITH_TIMEOUT(!widget.catalogModel()->isLoading() &&
+                               widget.catalogModel()->rowCount() == 0,
+                           3000);
 
   // Global search across primary + cascaded mirror + mirror-only
   const int beforeGlobalResets = resetSpy.count();
   btnGlobal->click();
-  QTRY_VERIFY_WITH_TIMEOUT(
-      resetSpy.count() >= beforeGlobalResets + 2 &&
-          !widget.catalogModel()->isLoading(),
-      3000);
+  QTRY_VERIFY_WITH_TIMEOUT(resetSpy.count() >= beforeGlobalResets + 2 &&
+                               !widget.catalogModel()->isLoading(),
+                           3000);
 
   QStringList foundTitles;
   for (const CatalogItem &it : widget.catalogModel()->items()) {
@@ -502,15 +528,18 @@ void TestStorageAndMirrors::testCatalogScannerLocalAndGlobalMirrorCascade() {
   QVERIFY(foundTitles.contains(QStringLiteral("SecondMirrorOnly.mp3")));
 }
 
-void TestStorageAndMirrors::testMediaPathResolverAndPlaybackMixEditorFallback() {
+void TestStorageAndMirrors::
+    testMediaPathResolverAndPlaybackMixEditorFallback() {
   QTemporaryDir tempDir;
   QVERIFY(tempDir.isValid());
 
   const QString primaryRoot = tempDir.filePath(QStringLiteral("net_music"));
-  const QString prefixSibling = tempDir.filePath(QStringLiteral("net_music_rock"));
+  const QString prefixSibling =
+      tempDir.filePath(QStringLiteral("net_music_rock"));
   const QString mirrorRoot = tempDir.filePath(QStringLiteral("local_mirror"));
   const QString mirrorSubFile = mirrorRoot + QStringLiteral("/sub/song.wav");
-  const QString primaryOnlyFile = primaryRoot + QStringLiteral("/only_primary.mp3");
+  const QString primaryOnlyFile =
+      primaryRoot + QStringLiteral("/only_primary.mp3");
 
   QVERIFY(writeSilentWav(mirrorSubFile, 500));
   QVERIFY(writeFile(primaryOnlyFile, QByteArray("primary-audio")));
@@ -527,22 +556,26 @@ void TestStorageAndMirrors::testMediaPathResolverAndPlaybackMixEditorFallback() 
   const QVector<FolderItem> folders = {folder};
 
   // Missing primary file with subpath -> resolves to mirrorRoot/sub/song.wav
-  const QString missingPrimarySubFile = primaryRoot + QStringLiteral("/sub/song.wav");
+  const QString missingPrimarySubFile =
+      primaryRoot + QStringLiteral("/sub/song.wav");
   const MediaFileResolution resMirror =
       MediaPathResolver::resolveMediaFile(missingPrimarySubFile, folders);
   QVERIFY(resMirror.found);
   QVERIFY(resMirror.usedMirror);
-  QCOMPARE(resMirror.resolvedPath, MediaPathResolver::normalizePath(mirrorSubFile));
+  QCOMPARE(resMirror.resolvedPath,
+           MediaPathResolver::normalizePath(mirrorSubFile));
   QCOMPARE(resMirror.folderId, QStringLiteral("pop"));
 
-  // Sibling prefix (net_music_rock vs net_music) must NOT falsely match net_music
+  // Sibling prefix (net_music_rock vs net_music) must NOT falsely match
+  // net_music
   const QString missingSiblingFile =
       prefixSibling + QStringLiteral("/sub/only_missing.mp3");
   const MediaFileResolution resSibling =
       MediaPathResolver::resolveMediaFile(missingSiblingFile, folders);
   QVERIFY(!resSibling.found);
 
-  // Reverse fallback: item stored with mirror path when mirror disappears, primary exists
+  // Reverse fallback: item stored with mirror path when mirror disappears,
+  // primary exists
   const QString missingMirrorPrimaryFile =
       mirrorRoot + QStringLiteral("/only_primary.mp3");
   const MediaFileResolution resBackToPrimary =
@@ -552,11 +585,12 @@ void TestStorageAndMirrors::testMediaPathResolverAndPlaybackMixEditorFallback() 
   QCOMPARE(resBackToPrimary.resolvedPath,
            MediaPathResolver::normalizePath(primaryOnlyFile));
 
-  // Integrate with PlaylistManager + FakePlayerManager + PlaylistListModel + MixEditor
+  // Integrate with PlaylistManager + FakePlayerManager + PlaylistListModel +
+  // MixEditor
   QSet<QString> fakeFiles;
-  std::array<FakePlayerManager *, 3> fakes = {new FakePlayerManager(&fakeFiles),
-                                              new FakePlayerManager(&fakeFiles),
-                                              new FakePlayerManager(&fakeFiles)};
+  std::array<FakePlayerManager *, 3> fakes = {
+      new FakePlayerManager(&fakeFiles), new FakePlayerManager(&fakeFiles),
+      new FakePlayerManager(&fakeFiles)};
   PlaylistManager manager({fakes[0], fakes[1], fakes[2]});
   auto resolverFn = [&folders](const QString &path) {
     const MediaFileResolution res =
@@ -605,7 +639,8 @@ void TestStorageAndMirrors::testMediaPathResolverAndPlaybackMixEditorFallback() 
   MixEditor editor;
   editor.setMediaPathResolver(resolverFn);
   QVERIFY(editor.loadPlaylistItem(model, model->itemAt(2)->uuid));
-  auto *labelFileName = editor.findChild<QLabel *>(QStringLiteral("labelFileName"));
+  auto *labelFileName =
+      editor.findChild<QLabel *>(QStringLiteral("labelFileName"));
   QVERIFY(labelFileName);
   QCOMPARE(labelFileName->toolTip(),
            MediaPathResolver::normalizePath(mirrorSubFile));
