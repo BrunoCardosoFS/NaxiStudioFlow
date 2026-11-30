@@ -13,7 +13,7 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Widgets Multimedia LinguistTools)
+find_package(Qt6 REQUIRED COMPONENTS Core Widgets Multimedia Sql LinguistTools)
 
 set(QT_MEDIA_BACKEND ffmpeg)
 

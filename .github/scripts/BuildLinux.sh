@@ -63,6 +63,7 @@ QT_LIBS_SRC="${QT_ROOT}/lib"
 REQUIRED_PLUGIN_DIRS=(
   platforms
   multimedia
+  sqldrivers
   imageformats
   iconengines
   tls

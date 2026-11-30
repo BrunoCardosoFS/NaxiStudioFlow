@@ -15,6 +15,7 @@ set_target_properties(${EXECUTABLE_NAME} PROPERTIES
 target_link_libraries(${EXECUTABLE_NAME} PRIVATE
     Qt6::Widgets
     Qt6::Multimedia
+    Qt6::Sql
     Qt6::Core
 )
 
