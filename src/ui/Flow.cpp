@@ -5,8 +5,10 @@
 #include <QJsonObject>
 
 #include "core/cartwall/CartWallTableModel.h"
+#include "core/playlist/PlaylistBlockSync.h"
 #include "core/playlist/PlaylistManager.h"
 #include "core/storage/AppPaths.h"
+#include "core/storage/BlockRepository.h"
 #include "core/storage/DataBootstrap.h"
 #include "core/storage/MediaPathResolver.h"
 #include "ui/widgets/cartwall/CartWallItemDelegate.h"
@@ -56,6 +58,17 @@ Flow::Flow(QWidget *parent) : QMainWindow(parent), ui(new Ui::Flow) {
   this->playlistManager = new PlaylistManager(this);
   this->playlistManager->setMediaPathResolver(
       [this](const QString &path) { return resolveMediaPath(path); });
+
+  m_blockRepository = std::make_unique<BlockRepository>(m_dataDir);
+  m_playlistBlockSync = new PlaylistBlockSync(
+      this->playlistManager->model(), m_blockRepository.get(), this);
+  connect(m_playlistBlockSync, &PlaylistBlockSync::persistenceError, this,
+          [](const QString &message) {
+            qWarning() << "Block persistence error:" << message;
+          });
+  const QDateTime startupNow = QDateTime::currentDateTime();
+  m_playlistBlockSync->loadDayFromTime(startupNow.date(), startupNow.time());
+
   this->playlistDelegate = new PlaylistItemDelegate(this);
   this->ui->playlistView->setModel(this->playlistManager->model());
   this->ui->playlistView->setItemDelegate(this->playlistDelegate);
@@ -154,6 +167,9 @@ void Flow::closeEvent(QCloseEvent *event) {
     if (this->playlistManager->model()) {
       this->playlistManager->model()->cancelDurationProbes();
     }
+  }
+  if (m_playlistBlockSync) {
+    m_playlistBlockSync->flush();
   }
   saveLayout();
   QMainWindow::closeEvent(event);

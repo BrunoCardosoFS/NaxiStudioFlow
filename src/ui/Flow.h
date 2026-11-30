@@ -9,6 +9,8 @@
 #include <QSettings>
 #include <QUuid>
 
+#include <memory>
+
 #include "core/models.h"
 #include "ui/widgets/catalog/CatalogWidget.h"
 
@@ -18,6 +20,8 @@ class Flow;
 }
 QT_END_NAMESPACE
 
+class BlockRepository;
+class PlaylistBlockSync;
 class PlaylistManager;
 class PlaylistItemDelegate;
 class MixEditor;
@@ -41,6 +45,8 @@ private:
   CatalogWidget *catalogWidget = nullptr;
   PlaylistManager *playlistManager = nullptr;
   PlaylistItemDelegate *playlistDelegate = nullptr;
+  std::unique_ptr<BlockRepository> m_blockRepository;
+  PlaylistBlockSync *m_playlistBlockSync = nullptr;
   QPointer<MixEditor> m_mixEditor;
 
   QString resolveMediaPath(const QString &path) const;

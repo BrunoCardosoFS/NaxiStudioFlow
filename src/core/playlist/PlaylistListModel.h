@@ -10,8 +10,10 @@
 #include <QVector>
 
 #include <functional>
+#include <optional>
 
 #include "core/models.h"
+#include "core/storage/BlockModels.h"
 
 class QMediaPlayer;
 class QTimer;
@@ -75,45 +77,67 @@ public:
                              qint64 endPoint, qint64 mixStart, qint64 mixEnd,
                              qint64 fadeInEndPoint, qint64 fadeOutStartPoint,
                              float startVolume, float endVolume,
-                             qint64 volumeUpStartPoint,
-                             qint64 volumeUpEndPoint,
+                             qint64 volumeUpStartPoint, qint64 volumeUpEndPoint,
                              qint64 volumeDownStartPoint,
-                             qint64 volumeDownEndPoint);
+                             qint64 volumeDownEndPoint,
+                             bool markCustomMix = false);
 
-  bool moveItem(int fromRow, int toRow);
-  void recalculateBlockMetadata();
-  void loadMockData();
+                             bool moveItem(int fromRow, int toRow);
+                             void recalculateBlockMetadata();
 
-signals:
-  void itemDurationLoaded(int row, const QUuid &uuid, qint64 durationMs);
+                             void
+                             loadBlocks(const QVector<ScheduleBlock> &blocks);
+                             void
+                             appendBlocks(const QVector<ScheduleBlock> &blocks);
+                             std::optional<ScheduleBlock>
+                             extractBlockAtMarkerRow(int blockMarkerRow) const;
+                             QVector<ScheduleBlock> extractAllBlocks() const;
 
-private:
-  static constexpr int kMaxDurationCacheEntries = 4096;
+                           signals:
+                             void itemDurationLoaded(int row, const QUuid &uuid,
+                                                     qint64 durationMs);
+                             void
+                             blocksModified(const QVector<QUuid> &blockIds);
 
-  QVector<PlaylistItem> m_items;
-  QHash<QUuid, int> m_uuidRowMap;
-  QHash<QString, qint64> m_durationCache;
-  int m_playingRow = -1;
-  int m_lastLockedRow = -1;
+                           private:
+                             static constexpr int kMaxDurationCacheEntries =
+                                 4096;
 
-  QMediaPlayer *m_probePlayer = nullptr;
-  QTimer *m_probeTimeoutTimer = nullptr;
-  QList<QUuid> m_pendingDurationProbes;
-  QUuid m_activeProbeUuid;
-  QUuid m_pendingOverlayUuid;
-  DurationResolver m_durationResolver;
-  MediaPathResolverFn m_mediaPathResolver;
+                             QVector<PlaylistItem> m_items;
+                             QHash<QUuid, int> m_uuidRowMap;
+                             QHash<QString, qint64> m_durationCache;
+                             int m_playingRow = -1;
+                             int m_lastLockedRow = -1;
 
-  QString resolveMediaPath(const QString &path) const;
-  void rebuildUuidMap();
-  void updateUuidMapFrom(int startRow);
-  void recalculateBlockMetadataInternal(int overridePlayingRow,
-                                        int mixingOutgoingRow = -1);
-  void enqueueDurationProbe(const QUuid &uuid);
-  void processNextDurationProbe();
-  void finalizeActiveDurationProbe(qint64 durationMs);
-  void cancelAllDurationProbes();
-  void applyProbedDuration(const QUuid &uuid, qint64 durationMs);
+                             QMediaPlayer *m_probePlayer = nullptr;
+                             QTimer *m_probeTimeoutTimer = nullptr;
+                             QList<QUuid> m_pendingDurationProbes;
+                             QUuid m_activeProbeUuid;
+                             QUuid m_pendingOverlayUuid;
+                             DurationResolver m_durationResolver;
+                             MediaPathResolverFn m_mediaPathResolver;
+                             bool m_suppressBlockModifiedSignals = false;
+
+                             QString
+                             resolveMediaPath(const QString &path) const;
+                             QUuid blockUuidForRow(int row) const;
+                             void
+                             emitBlocksModified(const QVector<QUuid> &blockIds);
+                             void appendScheduleBlockInternal(
+                                 const ScheduleBlock &block,
+                                 QList<QUuid> &mediaToProbe);
+                             void rebuildUuidMap();
+                             void updateUuidMapFrom(int startRow);
+                             void recalculateBlockMetadataInternal(
+                                 int overridePlayingRow,
+                                 int mixingOutgoingRow = -1);
+                             void enqueueDurationProbe(const QUuid &uuid);
+                             void processNextDurationProbe();
+                             void
+                             finalizeActiveDurationProbe(qint64 durationMs);
+                             void cancelAllDurationProbes();
+                             void applyProbedDuration(const QUuid &uuid,
+                                                      qint64 durationMs);
 };
 
 #endif // PLAYLISTLISTMODEL_H
