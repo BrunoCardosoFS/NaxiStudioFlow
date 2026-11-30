@@ -2,9 +2,11 @@
 #include "core/catalog/CatalogItem.h"
 #include "core/models.h"
 #include "core/playlist/PlaylistListModel.h"
+#include "core/storage/MediaPathResolver.h"
 
 #include <QAction>
 #include <QDataStream>
+#include <QFileInfo>
 #include <QIODevice>
 #include <QKeySequence>
 #include <QMenu>
@@ -129,9 +131,8 @@ void PlaylistView::setDropIndicatorRow(int row) {
 
 void PlaylistView::dragMoveEvent(QDragMoveEvent *event) {
   const bool internal = (event->source() == this);
-  const bool fromCatalog =
-      !internal && event->mimeData() &&
-      event->mimeData()->hasFormat(catalogMime());
+  const bool fromCatalog = !internal && event->mimeData() &&
+                           event->mimeData()->hasFormat(catalogMime());
 
   if (!internal && !fromCatalog) {
     setDropIndicatorRow(-1);
@@ -224,6 +225,7 @@ void PlaylistView::dropEvent(QDropEvent *event) {
     qint8 rawCatalogItemType = static_cast<qint8>(CatalogItemType::File);
     qint8 rawCommandType = static_cast<qint8>(CommandType::None);
     QString commandId;
+    QString folderId;
 
     stream >> title >> path >> rawMediaType;
     if (stream.status() == QDataStream::Ok && !stream.atEnd()) {
@@ -231,6 +233,9 @@ void PlaylistView::dropEvent(QDropEvent *event) {
     }
     if (stream.status() == QDataStream::Ok && !stream.atEnd()) {
       stream >> rawCatalogItemType >> rawCommandType >> commandId;
+    }
+    if (stream.status() == QDataStream::Ok && !stream.atEnd()) {
+      stream >> folderId;
     }
 
     if (stream.status() != QDataStream::Ok ||
@@ -261,7 +266,17 @@ void PlaylistView::dropEvent(QDropEvent *event) {
             ? static_cast<MediaType>(rawMediaType)
             : MediaType::Other;
 
-    if (plistModel->insertCatalogItem(targetRow, title, path, mediaType,
+    QString storedPath = path;
+    if (!folderId.trimmed().isEmpty()) {
+      const QString fileName = QFileInfo(path).fileName();
+      const QString catalogUri =
+          MediaPathResolver::makeCatalogUri(folderId, fileName);
+      if (!catalogUri.isEmpty()) {
+        storedPath = catalogUri;
+      }
+    }
+
+    if (plistModel->insertCatalogItem(targetRow, title, storedPath, mediaType,
                                       qMax<qint64>(0, durationMs))) {
       setCurrentIndex(plistModel->index(targetRow, 0));
       event->setDropAction(Qt::CopyAction);
@@ -294,29 +309,30 @@ QMenu *PlaylistView::createContextMenu(const QModelIndex &index,
     return nullptr;
   }
 
-  static const QString kMenuStyle = QStringLiteral(
-      "QMenu {"
-      "  background-color: #1F232C;"
-      "  color: #FFFFFF;"
-      "  border: 1px solid #2D3340;"
-      "  border-radius: 6px;"
-      "  padding: 4px;"
-      "}"
-      "QMenu::item {"
-      "  padding: 6px 14px;"
-      "  border-radius: 4px;"
-      "}"
-      "QMenu::item:selected {"
-      "  background-color: #3E4A5E;"
-      "}"
-      "QMenu::item:disabled {"
-      "  color: #8E9EB5;"
-      "}");
+  static const QString kMenuStyle =
+      QStringLiteral("QMenu {"
+                     "  background-color: #1F232C;"
+                     "  color: #FFFFFF;"
+                     "  border: 1px solid #2D3340;"
+                     "  border-radius: 6px;"
+                     "  padding: 4px;"
+                     "}"
+                     "QMenu::item {"
+                     "  padding: 6px 14px;"
+                     "  border-radius: 4px;"
+                     "}"
+                     "QMenu::item:selected {"
+                     "  background-color: #3E4A5E;"
+                     "}"
+                     "QMenu::item:disabled {"
+                     "  color: #8E9EB5;"
+                     "}");
   auto *menu = new QMenu(parent ? parent : this);
   menu->setStyleSheet(kMenuStyle);
 
   if (item->type == ItemType::Media) {
-    QAction *mixEditorAction = menu->addAction(tr("Abrir no Editor de Mixagem"));
+    QAction *mixEditorAction =
+        menu->addAction(tr("Abrir no Editor de Mixagem"));
     mixEditorAction->setEnabled(item->status != PlaylistItemStatus::Finished &&
                                 item->status != PlaylistItemStatus::Mixing);
     const QUuid itemUuid = item->uuid;

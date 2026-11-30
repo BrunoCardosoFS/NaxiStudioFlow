@@ -6,12 +6,7 @@
 
 #include "core/models.h"
 
-enum class CatalogItemType {
-  File,
-  Command,
-  FolderHeader,
-  Loading
-};
+enum class CatalogItemType { File, Command, FolderHeader, Loading };
 
 struct CatalogItem {
   CatalogItemType itemType = CatalogItemType::File;
@@ -20,6 +15,7 @@ struct CatalogItem {
   MediaType mediaType = MediaType::Jingle;
   qint64 durationMs = 0;
   QString folderName;
+  QString folderId;
   CommandType commandType = CommandType::None;
   QString commandId;
 
@@ -36,7 +32,8 @@ enum CatalogRoles {
   CatalogDurationRole,
   CatalogFolderNameRole,
   CatalogCommandTypeRole,
-  CatalogCommandIdRole
+  CatalogCommandIdRole,
+  CatalogFolderIdRole
 };
 
 #endif // CATALOGITEM_H

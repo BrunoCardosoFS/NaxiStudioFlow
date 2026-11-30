@@ -46,7 +46,8 @@ CatalogWidget::~CatalogWidget() { delete ui; }
 void CatalogWidget::initViews() {
   ui->FilesListView->setModel(m_catalogModel);
   ui->FilesListView->setItemDelegate(m_catalogDelegate);
-  // Otimização: uniformItemSizes ativo para listas locais onde todos os itens têm 42px
+  // Otimização: uniformItemSizes ativo para listas locais onde todos os itens
+  // têm 42px
   ui->FilesListView->setUniformItemSizes(true);
 
   ui->FoldersListView->setModel(m_folderModel);
@@ -101,7 +102,8 @@ QMenu *CatalogWidget::createFileContextMenu(const QModelIndex &index,
                                      "  color: #8E9EB5;"
                                      "}"));
 
-  // TODO(M11): Enable opening MixEditor from Catalog once global sidecar (.json) saving is implemented.
+  // TODO(M11): Enable opening MixEditor from Catalog once global sidecar
+  // (.json) saving is implemented.
   QAction *mixAction =
       menu->addAction(tr("Abrir no Editor de Mixagem (to do (M11))"));
   mixAction->setEnabled(false);
@@ -176,7 +178,8 @@ void CatalogWidget::loadOpenFolder(const QString &search) {
   // Exibe o item personalizado de Carregando imediatamente
   m_catalogModel->showLoading("Carregando...");
 
-  m_scanner->scanLocal(folder->path, folder->mirrorPaths, search, folder->type);
+  m_scanner->scanLocal(folder->path, folder->mirrorPaths, search, folder->type,
+                       folder->id);
 }
 
 void CatalogWidget::onFolderActivated(const QModelIndex &index) {
@@ -188,12 +191,14 @@ void CatalogWidget::onFolderActivated(const QModelIndex &index) {
     return;
   }
 
-  // Se já está carregando esta exata pasta, não reinicie nem cancele o scan em andamento
+  // Se já está carregando esta exata pasta, não reinicie nem cancele o scan em
+  // andamento
   if (m_catalogModel->isLoading() && index.row() == m_openFolderRow) {
     return;
   }
 
-  // Se já estiver aberta com os mesmos critérios (busca vazia) e não for visão global, não precisa recarregar
+  // Se já estiver aberta com os mesmos critérios (busca vazia) e não for visão
+  // global, não precisa recarregar
   if (!m_isGlobalView && index.row() == m_openFolderRow &&
       ui->SearchLine->text().trimmed().isEmpty() &&
       !m_catalogModel->isLoading()) {
@@ -247,7 +252,8 @@ void CatalogWidget::onFilesLoaded(const QVector<CatalogItem> &list,
   if (!isGlobal) {
     m_openFolder = pathFolder;
   }
-  // Ativa uniformItemSizes para visualização local (todos 42px), desativa para busca global (headers 34px e itens 42px)
+  // Ativa uniformItemSizes para visualização local (todos 42px), desativa para
+  // busca global (headers 34px e itens 42px)
   ui->FilesListView->setUniformItemSizes(!isGlobal);
   m_catalogModel->setItems(list);
 }
@@ -260,6 +266,7 @@ QList<CatalogFolderTarget> CatalogWidget::getFolderTargets() const {
     }
     if (item.isCommandFolder()) {
       CatalogFolderTarget target;
+      target.id = item.id;
       target.title = item.title;
       target.path = item.path;
       target.type = item.type;
@@ -268,6 +275,7 @@ QList<CatalogFolderTarget> CatalogWidget::getFolderTargets() const {
       targets.append(std::move(target));
     } else if (item.hasAnyPath()) {
       CatalogFolderTarget target;
+      target.id = item.id;
       target.title = item.title;
       target.path = item.path;
       target.mirrorPaths = item.mirrorPaths;

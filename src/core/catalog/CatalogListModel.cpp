@@ -38,6 +38,8 @@ QVariant CatalogListModel::data(const QModelIndex &index, int role) const {
     return static_cast<int>(item.commandType);
   case CatalogCommandIdRole:
     return item.commandId;
+  case CatalogFolderIdRole:
+    return item.folderId;
   default:
     return QVariant();
   }
@@ -50,7 +52,8 @@ Qt::ItemFlags CatalogListModel::flags(const QModelIndex &index) const {
 
   const CatalogItem &item = m_items.at(index.row());
   if (item.isHeader() || item.isLoading()) {
-    // Cabeçalho de pasta ou estado carregando: visível mas não selecionável e não arrastável
+    // Cabeçalho de pasta ou estado carregando: visível mas não selecionável e
+    // não arrastável
     return Qt::ItemIsEnabled;
   }
 
@@ -76,7 +79,7 @@ QMimeData *CatalogListModel::mimeData(const QModelIndexList &indexes) const {
     QDataStream stream(&data, QIODevice::WriteOnly);
     stream << item.title << item.path << item.rawMediaType() << item.durationMs
            << static_cast<qint8>(item.itemType)
-           << static_cast<qint8>(item.commandType) << item.commandId;
+    << static_cast<qint8>(item.commandType) << item.commandId << item.folderId;
     mime->setData("application/x-catalog-item", data);
     break; // Arrasto de item único
   }

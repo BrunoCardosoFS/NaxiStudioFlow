@@ -96,7 +96,128 @@ MediaFileResolution resolveAgainstFolder(const FolderItem &folder,
 
   return MediaFileResolution{};
 }
+
+QString sanitizeRelativePath(const QString &rawRelative) {
+  QString cleaned = QDir::fromNativeSeparators(rawRelative.trimmed());
+  while (cleaned.startsWith(QLatin1Char('/'))) {
+    cleaned.remove(0, 1);
+  }
+  while (cleaned.endsWith(QLatin1Char('/'))) {
+    cleaned.chop(1);
+  }
+  if (cleaned.isEmpty()) {
+    return QString();
+  }
+
+  const QStringList parts =
+      cleaned.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+  if (parts.isEmpty()) {
+    return QString();
+  }
+  for (const QString &part : parts) {
+    if (part == QStringLiteral(".") || part == QStringLiteral("..")) {
+      return QString();
+    }
+  }
+  return parts.join(QLatin1Char('/'));
+}
 } // namespace
+
+bool MediaPathResolver::isCatalogUri(const QString &path) {
+  return path.trimmed().startsWith(QLatin1String(kCatalogUriScheme),
+                                   Qt::CaseInsensitive);
+}
+
+bool MediaPathResolver::parseCatalogUri(const QString &uri, QString &outFolderId,
+                                        QString &outRelativePath) {
+  outFolderId.clear();
+  outRelativePath.clear();
+
+  const QString trimmed = uri.trimmed();
+  if (!isCatalogUri(trimmed)) {
+    return false;
+  }
+
+  const QString remainder =
+      trimmed.mid(static_cast<int>(qstrlen(kCatalogUriScheme)));
+  const int slashIdx = remainder.indexOf(QLatin1Char('/'));
+  if (slashIdx <= 0) {
+    return false;
+  }
+
+  const QString folderId = remainder.left(slashIdx).trimmed();
+  const QString relPath = sanitizeRelativePath(remainder.mid(slashIdx + 1));
+  if (folderId.isEmpty() || folderId == QStringLiteral(".") ||
+      folderId == QStringLiteral("..") || relPath.isEmpty()) {
+    return false;
+  }
+
+  outFolderId = folderId;
+  outRelativePath = relPath;
+  return true;
+}
+
+QString MediaPathResolver::makeCatalogUri(const QString &folderId,
+                                          const QString &relativePath) {
+  const QString trimmedId = folderId.trimmed();
+  const QString cleanRel = sanitizeRelativePath(relativePath);
+  if (trimmedId.isEmpty() || cleanRel.isEmpty()) {
+    return QString();
+  }
+  return QStringLiteral("%1%2/%3")
+      .arg(QLatin1String(kCatalogUriScheme), trimmedId, cleanRel);
+}
+
+QString MediaPathResolver::toCatalogUri(const QString &filePath,
+                                        const QVector<FolderItem> &folders,
+                                        const QString &preferredFolderId) {
+  if (isCatalogUri(filePath)) {
+    return filePath.trimmed();
+  }
+
+  const QString normFile = normalizePath(filePath);
+  if (normFile.isEmpty()) {
+    return filePath;
+  }
+
+  auto tryFolder = [&normFile](const FolderItem &folder) -> QString {
+    if (folder.isHeader() || folder.isCommandFolder() || folder.id.isEmpty()) {
+      return QString();
+    }
+    const QStringList candidates =
+        collectCandidateDirs(folder.path, folder.mirrorPaths);
+    for (const QString &dir : candidates) {
+      QString rel;
+      if (extractRelativeSubPath(normFile, dir, rel)) {
+        return makeCatalogUri(folder.id, rel);
+      }
+    }
+    return QString();
+  };
+
+  if (!preferredFolderId.isEmpty()) {
+    for (const FolderItem &folder : folders) {
+      if (folder.id == preferredFolderId) {
+        const QString uri = tryFolder(folder);
+        if (!uri.isEmpty()) {
+          return uri;
+        }
+      }
+    }
+  }
+
+  for (const FolderItem &folder : folders) {
+    if (!preferredFolderId.isEmpty() && folder.id == preferredFolderId) {
+      continue;
+    }
+    const QString uri = tryFolder(folder);
+    if (!uri.isEmpty()) {
+      return uri;
+    }
+  }
+
+  return filePath;
+}
 
 QString MediaPathResolver::normalizePath(const QString &path) {
   const QString trimmed = path.trimmed();
@@ -191,6 +312,27 @@ MediaFileResolution MediaPathResolver::resolveMediaFile(
 
   const QString trimmed = originalPath.trimmed();
   if (trimmed.isEmpty()) {
+    return result;
+  }
+
+  if (isCatalogUri(trimmed)) {
+    QString uriFolderId;
+    QString relativePath;
+    if (!parseCatalogUri(trimmed, uriFolderId, relativePath)) {
+      return result;
+    }
+
+    result.folderId = uriFolderId;
+    for (const FolderItem &folder : folders) {
+      if (folder.isHeader() || folder.isCommandFolder() ||
+          folder.id != uriFolderId) {
+        continue;
+      }
+      const MediaFileResolution res = tryResolveInFolder(folder, relativePath);
+      if (res.found) {
+        return res;
+      }
+    }
     return result;
   }
 

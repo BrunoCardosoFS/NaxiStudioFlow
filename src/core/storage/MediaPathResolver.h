@@ -23,6 +23,17 @@ struct MediaFileResolution {
 
 class MediaPathResolver {
 public:
+  static constexpr const char *kCatalogUriScheme = "catalog://";
+
+  static bool isCatalogUri(const QString &path);
+  static bool parseCatalogUri(const QString &uri, QString &outFolderId,
+                              QString &outRelativePath);
+  static QString makeCatalogUri(const QString &folderId,
+                                const QString &relativePath);
+  static QString toCatalogUri(const QString &filePath,
+                              const QVector<FolderItem> &folders,
+                              const QString &preferredFolderId = QString());
+
   static QString normalizePath(const QString &path);
   static bool pathsEqual(const QString &a, const QString &b);
   static QStringList collectCandidateDirs(const QString &primaryPath,
@@ -34,8 +45,9 @@ public:
   static FolderDirectoryResolution
   resolveFolderDirectory(const FolderItem &folder);
 
-  // Local cascade (primary -> mirrorPaths). Returns found=false when absent so
-  // M18 can later plug NaxServer network streaming as step 3.
+  // Local cascade (primary -> mirrorPaths). Supports both
+  // catalog://<folderId>/<relPath> and absolute file paths. Returns found=false
+  // when absent so M18 can later plug NaxServer network streaming as step 3.
   static MediaFileResolution
   resolveMediaFile(const QString &originalPath,
                    const QVector<FolderItem> &folders,
