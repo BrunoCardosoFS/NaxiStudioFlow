@@ -1,7 +1,6 @@
 #include "core/storage/BlockTemplateLoader.h"
 
 #include <QFile>
-#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -61,7 +60,10 @@ BlockInsertionRecord parseInsertionObject(const QJsonObject &obj,
   rec.path = obj.value(QStringLiteral("path")).toString().trimmed();
   rec.title = obj.value(QStringLiteral("title")).toString().trimmed();
   if (rec.title.isEmpty() && !rec.path.isEmpty()) {
-    rec.title = QFileInfo(rec.path).fileName();
+    const int lastSlash = rec.path.lastIndexOf(QLatin1Char('/'));
+    const int lastBackslash = rec.path.lastIndexOf(QLatin1Char('\\'));
+    const int sepIdx = qMax(lastSlash, lastBackslash);
+    rec.title = (sepIdx >= 0) ? rec.path.mid(sepIdx + 1) : rec.path;
   }
   rec.durationMs =
       qMax<qint64>(0, obj.value(QStringLiteral("durationMs")).toInteger(0));
@@ -243,16 +245,14 @@ BlockTemplateLoader::loadTemplateForDate(const QString &dataDir,
   const QString defaultPath = AppPaths::defaultBlockTemplatePath(dataDir);
 
   QVector<ScheduleBlock> blocks;
-  if (QFileInfo::exists(weekdayPath) &&
-      loadTemplateFile(weekdayPath, date, blocks)) {
+  if (loadTemplateFile(weekdayPath, date, blocks)) {
     if (usedTemplatePath) {
       *usedTemplatePath = weekdayPath;
     }
     return blocks;
   }
 
-  if (QFileInfo::exists(defaultPath) &&
-      loadTemplateFile(defaultPath, date, blocks)) {
+  if (loadTemplateFile(defaultPath, date, blocks)) {
     if (usedTemplatePath) {
       *usedTemplatePath = defaultPath;
     }

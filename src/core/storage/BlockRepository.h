@@ -47,7 +47,11 @@ private:
   QString connectionNameForYear(int year) const;
   bool openYearDatabase(int year, QSqlDatabase &outDb);
   bool initializeSchema(QSqlDatabase &db);
-  bool saveBlocksForYear(int year, const QVector<ScheduleBlock> &blocks);
+  QVector<ScheduleBlock> loadDayRange(const QDate &date,
+                                      const QString &minBlockTime,
+                                      bool includeRemoved);
+  bool saveBlocksForYear(int year, const QVector<ScheduleBlock> &blocks,
+                         bool skipOrphanCleanup = false);
 };
 
 #endif // BLOCKREPOSITORY_H

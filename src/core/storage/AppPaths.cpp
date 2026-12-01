@@ -99,8 +99,7 @@ QByteArray AppPaths::defaultBlockTemplateJson() {
 bool AppPaths::ensureDataStructure(const QString &dataDir,
                                    bool createDefaultCatalog,
                                    bool createDefaultBlockTemplate) {
-                                     return DataBootstrap::initialize(
-                                                dataDir, createDefaultCatalog,
-                                                createDefaultBlockTemplate)
-                                         .ok;
-                                   }
+  return DataBootstrap::initialize(dataDir, createDefaultCatalog,
+                                   createDefaultBlockTemplate)
+      .ok;
+}

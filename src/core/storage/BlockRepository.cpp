@@ -83,40 +83,77 @@ bool BlockRepository::openYearDatabase(int year, QSqlDatabase &outDb) {
   }
 
   const QString newConnName = connectionNameForYear(year);
-  QSqlDatabase db = QSqlDatabase::contains(newConnName)
-                        ? QSqlDatabase::database(newConnName)
-                        : QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
-                                                    newConnName);
-  db.setDatabaseName(dbPath);
-  if (!db.open()) {
-    m_lastError = db.lastError().text();
+  bool openOk = false;
+  bool schemaOk = false;
+  {
+    QSqlDatabase db = QSqlDatabase::contains(newConnName)
+                          ? QSqlDatabase::database(newConnName)
+                          : QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
+                                                      newConnName);
+    db.setDatabaseName(dbPath);
+    if (!db.open()) {
+      m_lastError = db.lastError().text();
+    } else {
+      openOk = true;
+      schemaOk = initializeSchema(db);
+      if (schemaOk) {
+        outDb = db;
+      } else {
+        db.close();
+      }
+    }
+  }
+
+  if (!openOk || !schemaOk) {
     QSqlDatabase::removeDatabase(newConnName);
     return false;
   }
 
   m_yearConnections.insert(year, newConnName);
-  if (!initializeSchema(db)) {
-    return false;
-  }
-
-  outDb = db;
   return true;
 }
 
 bool BlockRepository::initializeSchema(QSqlDatabase &db) {
+  constexpr int kSchemaVersion = 2;
   QSqlQuery q(db);
 
-  const QStringList pragmas = {
+  const QStringList perConnectionPragmas = {
       QStringLiteral("PRAGMA foreign_keys = ON;"),
-      QStringLiteral("PRAGMA journal_mode = WAL;"),
       QStringLiteral("PRAGMA synchronous = NORMAL;"),
       QStringLiteral("PRAGMA busy_timeout = 5000;"),
+      QStringLiteral("PRAGMA temp_store = MEMORY;"),
+      QStringLiteral("PRAGMA cache_size = -8000;"),
   };
-  for (const QString &stmt : pragmas) {
+  for (const QString &stmt : perConnectionPragmas) {
     if (!q.exec(stmt)) {
       m_lastError = q.lastError().text();
       return false;
     }
+  }
+
+  if (!q.exec(QStringLiteral("PRAGMA journal_mode;"))) {
+    m_lastError = q.lastError().text();
+    return false;
+  }
+  const QString currentJournalMode =
+      q.next() ? q.value(0).toString().trimmed().toLower() : QString();
+  q.finish();
+  if (currentJournalMode != QStringLiteral("wal")) {
+    if (!q.exec(QStringLiteral("PRAGMA journal_mode = WAL;"))) {
+      m_lastError = q.lastError().text();
+      return false;
+    }
+    q.finish();
+  }
+
+  if (!q.exec(QStringLiteral("PRAGMA user_version;"))) {
+    m_lastError = q.lastError().text();
+    return false;
+  }
+  const int currentVersion = q.next() ? q.value(0).toInt() : 0;
+  q.finish();
+  if (currentVersion >= kSchemaVersion) {
+    return true;
   }
 
   static const char *kCreateBlocksTable = R"SQL(
@@ -133,9 +170,13 @@ bool BlockRepository::initializeSchema(QSqlDatabase &db) {
     );
   )SQL";
 
+  static const char *kDropOldBlocksIdx = R"SQL(
+    DROP INDEX IF EXISTS idx_blocks_date_time;
+  )SQL";
+
   static const char *kCreateBlocksIdx = R"SQL(
-    CREATE INDEX IF NOT EXISTS idx_blocks_date_time
-      ON blocks (block_date, block_time);
+    CREATE INDEX IF NOT EXISTS idx_blocks_date_time_id
+      ON blocks (block_date, block_time, id);
   )SQL";
 
   static const char *kCreateInsertionsTable = R"SQL(
@@ -175,9 +216,13 @@ bool BlockRepository::initializeSchema(QSqlDatabase &db) {
     );
   )SQL";
 
+  static const char *kDropOldInsertionsIdx = R"SQL(
+    DROP INDEX IF EXISTS idx_insertions_block_section_pos;
+  )SQL";
+
   static const char *kCreateInsertionsIdx = R"SQL(
-    CREATE INDEX IF NOT EXISTS idx_insertions_block_section_pos
-      ON insertions (block_id, section, is_removed, position);
+    CREATE INDEX IF NOT EXISTS idx_insertions_block_removed_section_pos
+      ON insertions (block_id, is_removed, section, position);
   )SQL";
 
   static const char *kCreateInsertionsServerIdx = R"SQL(
@@ -188,18 +233,32 @@ bool BlockRepository::initializeSchema(QSqlDatabase &db) {
 
   const QStringList ddlStatements = {
       QString::fromUtf8(kCreateBlocksTable),
+      QString::fromUtf8(kDropOldBlocksIdx),
       QString::fromUtf8(kCreateBlocksIdx),
       QString::fromUtf8(kCreateInsertionsTable),
+      QString::fromUtf8(kDropOldInsertionsIdx),
       QString::fromUtf8(kCreateInsertionsIdx),
       QString::fromUtf8(kCreateInsertionsServerIdx),
-      QStringLiteral("PRAGMA user_version = 1;"),
+      QStringLiteral("PRAGMA user_version = %1;").arg(kSchemaVersion),
   };
+
+  if (!db.transaction()) {
+    m_lastError = db.lastError().text();
+    return false;
+  }
 
   for (const QString &ddl : ddlStatements) {
     if (!q.exec(ddl)) {
       m_lastError = q.lastError().text();
+      db.rollback();
       return false;
     }
+  }
+
+  if (!db.commit()) {
+    m_lastError = db.lastError().text();
+    db.rollback();
+    return false;
   }
   return true;
 }
@@ -220,6 +279,7 @@ bool BlockRepository::hasBlocksForDate(const QDate &date) {
   }
 
   QSqlQuery q(db);
+  q.setForwardOnly(true);
   q.prepare(QStringLiteral(
       "SELECT 1 FROM blocks WHERE block_date = ? LIMIT 1;"));
   q.addBindValue(date.toString(Qt::ISODate));
@@ -232,6 +292,12 @@ bool BlockRepository::hasBlocksForDate(const QDate &date) {
 
 QVector<ScheduleBlock> BlockRepository::loadDay(const QDate &date,
                                                 bool includeRemoved) {
+  return loadDayRange(date, QString(), includeRemoved);
+}
+
+QVector<ScheduleBlock> BlockRepository::loadDayRange(const QDate &date,
+                                                     const QString &minBlockTime,
+                                                     bool includeRemoved) {
   QVector<ScheduleBlock> blocks;
   if (!date.isValid()) {
     return blocks;
@@ -242,14 +308,31 @@ QVector<ScheduleBlock> BlockRepository::loadDay(const QDate &date,
     return blocks;
   }
 
+  const QString dateStr = date.toString(Qt::ISODate);
+  const bool hasMinTime = !minBlockTime.isEmpty();
+
+  blocks.reserve(48);
   QHash<QString, int> blockIndexById;
+  blockIndexById.reserve(48);
   {
     QSqlQuery qb(db);
-    qb.prepare(QStringLiteral(
-        "SELECT id, block_date, block_time, title, origin, server_block_id, "
-        "is_locally_modified "
-        "FROM blocks WHERE block_date = ? ORDER BY block_time ASC, id ASC;"));
-    qb.addBindValue(date.toString(Qt::ISODate));
+    qb.setForwardOnly(true);
+    if (hasMinTime) {
+      qb.prepare(QStringLiteral(
+          "SELECT id, block_time, title, origin, server_block_id, "
+          "is_locally_modified "
+          "FROM blocks WHERE block_date = ? AND block_time >= ? "
+          "ORDER BY block_time ASC, id ASC;"));
+      qb.addBindValue(dateStr);
+      qb.addBindValue(minBlockTime);
+    } else {
+      qb.prepare(QStringLiteral(
+          "SELECT id, block_time, title, origin, server_block_id, "
+          "is_locally_modified "
+          "FROM blocks WHERE block_date = ? "
+          "ORDER BY block_time ASC, id ASC;"));
+      qb.addBindValue(dateStr);
+    }
     if (!qb.exec()) {
       m_lastError = qb.lastError().text();
       return blocks;
@@ -259,13 +342,13 @@ QVector<ScheduleBlock> BlockRepository::loadDay(const QDate &date,
       ScheduleBlock block;
       const QString idStr = qb.value(0).toString();
       block.id = dbStringToUuid(idStr);
-      block.date = QDate::fromString(qb.value(1).toString(), Qt::ISODate);
-      block.time = qb.value(2).toString();
-      block.title = qb.value(3).toString();
-      block.origin = itemOriginFromString(qb.value(4).toString(),
-                                          ItemOrigin::Template);
-      block.serverBlockId = qb.value(5).toString();
-      block.isLocallyModified = (qb.value(6).toInt() != 0);
+      block.date = date;
+      block.time = qb.value(1).toString();
+      block.title = qb.value(2).toString();
+      block.origin =
+          itemOriginFromString(qb.value(3).toString(), ItemOrigin::Template);
+      block.serverBlockId = qb.value(4).toString();
+      block.isLocallyModified = (qb.value(5).toInt() != 0);
 
       blockIndexById.insert(idStr, blocks.size());
       blocks.append(std::move(block));
@@ -277,6 +360,9 @@ QVector<ScheduleBlock> BlockRepository::loadDay(const QDate &date,
   }
 
   QSqlQuery qi(db);
+  qi.setForwardOnly(true);
+  const QString minTimeClause =
+      hasMinTime ? QStringLiteral(" AND b.block_time >= ? ") : QString();
   const QString removedClause =
       includeRemoved ? QString() : QStringLiteral(" AND i.is_removed = 0 ");
   qi.prepare(QStringLiteral(
@@ -289,12 +375,14 @@ QVector<ScheduleBlock> BlockRepository::loadDay(const QDate &date,
                  "i.vol_down_start_ms, i.vol_down_end_ms, i.origin, "
                  "i.server_insertion_id, i.author, i.is_locally_modified, "
                  "i.is_removed "
-                 "FROM insertions i "
-                 "INNER JOIN blocks b ON b.id = i.block_id "
-                 "WHERE b.block_date = ? %1 "
-                 "ORDER BY i.block_id ASC, i.section ASC, i.position ASC;")
-                 .arg(removedClause));
-  qi.addBindValue(date.toString(Qt::ISODate));
+                 "FROM blocks b "
+                 "INNER JOIN insertions i ON i.block_id = b.id "
+                 "WHERE b.block_date = ? %1 %2;")
+                 .arg(minTimeClause, removedClause));
+  qi.addBindValue(dateStr);
+  if (hasMinTime) {
+    qi.addBindValue(minBlockTime);
+  }
   if (!qi.exec()) {
     m_lastError = qi.lastError().text();
     return blocks;
@@ -350,6 +438,22 @@ QVector<ScheduleBlock> BlockRepository::loadDay(const QDate &date,
     }
   }
 
+  // Sort small per-block vectors in C++ (avoids SQLite USE TEMP B-TREE).
+  auto byPosition = [](const BlockInsertionRecord &a,
+                       const BlockInsertionRecord &b) {
+    return a.position < b.position;
+  };
+  for (ScheduleBlock &block : blocks) {
+    if (block.commercialItems.size() > 1) {
+      std::stable_sort(block.commercialItems.begin(),
+                       block.commercialItems.end(), byPosition);
+    }
+    if (block.musicItems.size() > 1) {
+      std::stable_sort(block.musicItems.begin(), block.musicItems.end(),
+                       byPosition);
+    }
+  }
+
   return blocks;
 }
 
@@ -363,40 +467,99 @@ BlockRepository::loadOrCreateDay(const QDate &date,
     return {};
   }
 
-  if (hasBlocksForDate(date)) {
-    return loadDay(date);
+  QVector<ScheduleBlock> existing = loadDay(date);
+  if (!existing.isEmpty() || !m_lastError.isEmpty()) {
+    return existing;
   }
 
   QVector<ScheduleBlock> generated =
       BlockTemplateLoader::loadTemplateForDate(m_dataDir, date);
-  if (!saveDay(date, generated)) {
+  for (ScheduleBlock &b : generated) {
+    b.date = date;
+    if (b.id.isNull()) {
+      b.id = QUuid::createUuid();
+    }
+  }
+
+  if (!saveBlocksForYear(date.year(), generated, true)) {
     return generated;
   }
 
   if (createdFromTemplate) {
     *createdFromTemplate = true;
   }
-  return loadDay(date);
+  return generated;
 }
 
 QVector<ScheduleBlock>
 BlockRepository::loadDayFromTime(const QDate &date,
                                  const QTime &referenceTime) {
-  QVector<ScheduleBlock> allBlocks = loadOrCreateDay(date);
-  if (allBlocks.isEmpty() || !referenceTime.isValid()) {
-    return allBlocks;
+  if (!date.isValid()) {
+    return {};
+  }
+  if (!referenceTime.isValid()) {
+    return loadOrCreateDay(date);
+  }
+
+  QSqlDatabase db;
+  if (!openYearDatabase(date.year(), db)) {
+    return {};
+  }
+
+  const QString dateStr = date.toString(Qt::ISODate);
+  const QString refTimeStr = referenceTime.toString(QStringLiteral("HH:mm"));
+
+  QString ongoingTime;
+  {
+    QSqlQuery qt(db);
+    qt.setForwardOnly(true);
+    qt.prepare(QStringLiteral(
+        "SELECT COALESCE("
+        "(SELECT MAX(block_time) FROM blocks WHERE block_date = ? AND "
+        "block_time <= ?),"
+        "(SELECT MIN(block_time) FROM blocks WHERE block_date = ?)"
+        ");"));
+    qt.addBindValue(dateStr);
+    qt.addBindValue(refTimeStr);
+    qt.addBindValue(dateStr);
+    if (!qt.exec()) {
+      m_lastError = qt.lastError().text();
+      return {};
+    }
+    if (qt.next()) {
+      ongoingTime = qt.value(0).toString();
+    }
+  }
+
+  if (!ongoingTime.isEmpty()) {
+    return loadDayRange(date, ongoingTime, false);
+  }
+
+  // Day does not exist yet: generate from template, persist, and slice ongoing+future.
+  QVector<ScheduleBlock> generated =
+      BlockTemplateLoader::loadTemplateForDate(m_dataDir, date);
+  for (ScheduleBlock &b : generated) {
+    b.date = date;
+    if (b.id.isNull()) {
+      b.id = QUuid::createUuid();
+    }
+  }
+  saveBlocksForYear(date.year(), generated, true);
+
+  if (generated.isEmpty()) {
+    return generated;
   }
 
   int startIdx = 0;
-  for (int i = 0; i < allBlocks.size(); ++i) {
+  for (int i = 0; i < generated.size(); ++i) {
     const QTime blockTime =
-        QTime::fromString(allBlocks.at(i).time, QStringLiteral("HH:mm"));
+        QTime::fromString(generated.at(i).time, QStringLiteral("HH:mm"));
     if (blockTime.isValid() && blockTime <= referenceTime) {
       startIdx = i;
     }
   }
 
-  return allBlocks.mid(startIdx);
+  return (startIdx > 0) ? generated.mid(startIdx) : generated;
 }
 
 bool BlockRepository::saveDay(const QDate &date,
@@ -404,6 +567,18 @@ bool BlockRepository::saveDay(const QDate &date,
   if (!date.isValid()) {
     m_lastError = QStringLiteral("Invalid date for saveDay.");
     return false;
+  }
+
+  bool needsNormalization = false;
+  for (const ScheduleBlock &b : blocks) {
+    if (b.date != date || b.id.isNull()) {
+      needsNormalization = true;
+      break;
+    }
+  }
+
+  if (!needsNormalization) {
+    return saveBlocksForYear(date.year(), blocks);
   }
 
   QVector<ScheduleBlock> normalized = blocks;
@@ -441,8 +616,9 @@ bool BlockRepository::saveBlocks(const QVector<ScheduleBlock> &blocks) {
   return true;
 }
 
-bool BlockRepository::saveBlocksForYear(
-    int year, const QVector<ScheduleBlock> &blocks) {
+bool BlockRepository::saveBlocksForYear(int year,
+                                        const QVector<ScheduleBlock> &blocks,
+                                        bool skipOrphanCleanup) {
   if (blocks.isEmpty()) {
     return true;
   }
@@ -471,7 +647,13 @@ bool BlockRepository::saveBlocksForYear(
       "origin = excluded.origin, "
       "server_block_id = excluded.server_block_id, "
       "is_locally_modified = excluded.is_locally_modified, "
-      "updated_at = excluded.updated_at;"));
+      "updated_at = excluded.updated_at "
+      "WHERE block_date IS NOT excluded.block_date "
+      "OR block_time IS NOT excluded.block_time "
+      "OR title IS NOT excluded.title "
+      "OR origin IS NOT excluded.origin "
+      "OR server_block_id IS NOT excluded.server_block_id "
+      "OR is_locally_modified IS NOT excluded.is_locally_modified;"));
 
   QSqlQuery upsertInsertion(db);
   upsertInsertion.prepare(QStringLiteral(
@@ -514,9 +696,40 @@ bool BlockRepository::saveBlocksForYear(
       "author = excluded.author, "
       "is_locally_modified = excluded.is_locally_modified, "
       "is_removed = 0, "
-      "updated_at = excluded.updated_at;"));
+      "updated_at = excluded.updated_at "
+      "WHERE block_id IS NOT excluded.block_id "
+      "OR section IS NOT excluded.section "
+      "OR position IS NOT excluded.position "
+      "OR item_type IS NOT excluded.item_type "
+      "OR media_type IS NOT excluded.media_type "
+      "OR title IS NOT excluded.title "
+      "OR path IS NOT excluded.path "
+      "OR command_type IS NOT excluded.command_type "
+      "OR command_id IS NOT excluded.command_id "
+      "OR duration_ms IS NOT excluded.duration_ms "
+      "OR has_custom_mix IS NOT excluded.has_custom_mix "
+      "OR start_point_ms IS NOT excluded.start_point_ms "
+      "OR end_point_ms IS NOT excluded.end_point_ms "
+      "OR mix_start_ms IS NOT excluded.mix_start_ms "
+      "OR mix_end_ms IS NOT excluded.mix_end_ms "
+      "OR fade_in_end_ms IS NOT excluded.fade_in_end_ms "
+      "OR fade_out_start_ms IS NOT excluded.fade_out_start_ms "
+      "OR start_volume IS NOT excluded.start_volume "
+      "OR end_volume IS NOT excluded.end_volume "
+      "OR vol_up_start_ms IS NOT excluded.vol_up_start_ms "
+      "OR vol_up_end_ms IS NOT excluded.vol_up_end_ms "
+      "OR vol_down_start_ms IS NOT excluded.vol_down_start_ms "
+      "OR vol_down_end_ms IS NOT excluded.vol_down_end_ms "
+      "OR origin IS NOT excluded.origin "
+      "OR server_insertion_id IS NOT excluded.server_insertion_id "
+      "OR author IS NOT excluded.author "
+      "OR is_locally_modified IS NOT excluded.is_locally_modified "
+      "OR is_removed != 0;"));
 
   QHash<QString, QSet<QString>> activeIdsByBlock;
+  if (!skipOrphanCleanup) {
+    activeIdsByBlock.reserve(blocks.size());
+  }
 
   // Step 1 & 2: Upsert all blocks and their active insertions first so items
   // moved across blocks are re-parented before orphan cleanup runs.
@@ -542,7 +755,8 @@ bool BlockRepository::saveBlocksForYear(
       return false;
     }
 
-    QSet<QString> &activeIds = activeIdsByBlock[blockIdStr];
+    QSet<QString> *activeIds =
+        skipOrphanCleanup ? nullptr : &activeIdsByBlock[blockIdStr];
 
     auto saveSection = [&](const QVector<BlockInsertionRecord> &items,
                            BlockType sectionType) -> bool {
@@ -551,7 +765,9 @@ bool BlockRepository::saveBlocksForYear(
         const BlockInsertionRecord &rec = items.at(pos);
         const QUuid itemUuid = rec.id.isNull() ? QUuid::createUuid() : rec.id;
         const QString itemIdStr = uuidToDbString(itemUuid);
-        activeIds.insert(itemIdStr);
+        if (activeIds) {
+          activeIds->insert(itemIdStr);
+        }
 
         const QString itemTypeStr = (rec.type == ItemType::Command)
                                         ? QStringLiteral("command")
@@ -609,59 +825,63 @@ bool BlockRepository::saveBlocksForYear(
 
   // Step 3: Reconcile removed insertions per saved block (soft-delete server
   // items, physical delete manual/template items).
-  QSqlQuery selectExisting(db);
-  selectExisting.prepare(QStringLiteral(
-      "SELECT id, origin, server_insertion_id FROM insertions "
-      "WHERE block_id = ? AND is_removed = 0;"));
+  if (!skipOrphanCleanup) {
+    QSqlQuery selectExisting(db);
+    selectExisting.setForwardOnly(true);
+    selectExisting.prepare(QStringLiteral(
+        "SELECT id, origin, server_insertion_id FROM insertions "
+        "WHERE block_id = ? AND is_removed = 0;"));
 
-  QSqlQuery softDeleteQuery(db);
-  softDeleteQuery.prepare(QStringLiteral(
-      "UPDATE insertions SET is_removed = 1, is_locally_modified = 1, "
-      "updated_at = ? WHERE id = ?;"));
+    QSqlQuery softDeleteQuery(db);
+    softDeleteQuery.prepare(QStringLiteral(
+        "UPDATE insertions SET is_removed = 1, is_locally_modified = 1, "
+        "updated_at = ? WHERE id = ?;"));
 
-  QSqlQuery hardDeleteQuery(db);
-  hardDeleteQuery.prepare(
-      QStringLiteral("DELETE FROM insertions WHERE id = ?;"));
+    QSqlQuery hardDeleteQuery(db);
+    hardDeleteQuery.prepare(
+        QStringLiteral("DELETE FROM insertions WHERE id = ?;"));
 
-  for (auto it = activeIdsByBlock.constBegin(); it != activeIdsByBlock.constEnd();
-       ++it) {
-    const QString &blockIdStr = it.key();
-    const QSet<QString> &activeIds = it.value();
+    for (auto it = activeIdsByBlock.constBegin();
+         it != activeIdsByBlock.constEnd(); ++it) {
+      const QString &blockIdStr = it.key();
+      const QSet<QString> &activeIds = it.value();
 
-    selectExisting.addBindValue(blockIdStr);
-    if (!selectExisting.exec()) {
-      m_lastError = selectExisting.lastError().text();
-      db.rollback();
-      return false;
-    }
-
-    QVector<QPair<QString, bool>> toRemove;
-    while (selectExisting.next()) {
-      const QString existingId = selectExisting.value(0).toString();
-      if (!activeIds.contains(existingId)) {
-        const QString originStr = selectExisting.value(1).toString();
-        const QString serverId = selectExisting.value(2).toString();
-        const bool isServerItem =
-            (originStr == QStringLiteral("server")) || !serverId.isEmpty();
-        toRemove.append({existingId, isServerItem});
+      selectExisting.addBindValue(blockIdStr);
+      if (!selectExisting.exec()) {
+        m_lastError = selectExisting.lastError().text();
+        db.rollback();
+        return false;
       }
-    }
 
-    for (const auto &entry : toRemove) {
-      if (entry.second) {
-        softDeleteQuery.addBindValue(now);
-        softDeleteQuery.addBindValue(entry.first);
-        if (!softDeleteQuery.exec()) {
-          m_lastError = softDeleteQuery.lastError().text();
-          db.rollback();
-          return false;
+      QVector<QPair<QString, bool>> toRemove;
+      while (selectExisting.next()) {
+        const QString existingId = selectExisting.value(0).toString();
+        if (!activeIds.contains(existingId)) {
+          const QString originStr = selectExisting.value(1).toString();
+          const QString serverId = selectExisting.value(2).toString();
+          const bool isServerItem =
+              (originStr == QStringLiteral("server")) || !serverId.isEmpty();
+          toRemove.append({existingId, isServerItem});
         }
-      } else {
-        hardDeleteQuery.addBindValue(entry.first);
-        if (!hardDeleteQuery.exec()) {
-          m_lastError = hardDeleteQuery.lastError().text();
-          db.rollback();
-          return false;
+      }
+      selectExisting.finish();
+
+      for (const auto &entry : toRemove) {
+        if (entry.second) {
+          softDeleteQuery.addBindValue(now);
+          softDeleteQuery.addBindValue(entry.first);
+          if (!softDeleteQuery.exec()) {
+            m_lastError = softDeleteQuery.lastError().text();
+            db.rollback();
+            return false;
+          }
+        } else {
+          hardDeleteQuery.addBindValue(entry.first);
+          if (!hardDeleteQuery.exec()) {
+            m_lastError = hardDeleteQuery.lastError().text();
+            db.rollback();
+            return false;
+          }
         }
       }
     }

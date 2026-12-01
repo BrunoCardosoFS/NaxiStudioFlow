@@ -1,34 +1,37 @@
 #include "core/storage/DataBootstrap.h"
 
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
+
+#include <functional>
 
 #include "core/storage/AppPaths.h"
 
 namespace {
-bool writeDefaultFileIfMissing(const QString &filePath, const QByteArray &data,
+bool writeDefaultFileIfMissing(const QString &filePath,
+                               const std::function<QByteArray()> &generator,
                                DataBootstrapResult &result) {
   if (QFileInfo::exists(filePath)) {
     return true;
   }
 
-  QFile file(filePath);
+  const QByteArray data = generator();
+  QSaveFile file(filePath);
   if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
     result.errorMessage =
         QStringLiteral("Failed to create default file: %1").arg(filePath);
     return false;
   }
-  if (file.write(data) != data.size()) {
-    file.close();
+  if (file.write(data) != data.size() || !file.commit()) {
+    file.cancelWriting();
     result.errorMessage =
         QStringLiteral("Failed to write default file: %1").arg(filePath);
     return false;
   }
-  file.close();
   result.createdFiles.append(QDir::cleanPath(filePath));
   return true;
 }
@@ -85,84 +88,58 @@ QByteArray DataBootstrap::defaultBlockTemplateJson() {
 DataBootstrapResult DataBootstrap::initialize(const QString &dataDir,
                                               bool createDefaultCatalog,
                                               bool createDefaultBlockTemplate) {
-                                                DataBootstrapResult result;
-                                                const QString trimmed =
-                                                    dataDir.trimmed();
-                                                if (trimmed.isEmpty()) {
-                                                  result.errorMessage =
-                                                      QStringLiteral(
-                                                          "Data directory path "
-                                                          "is empty.");
-                                                  return result;
-                                                }
+  DataBootstrapResult result;
+  const QString trimmed = dataDir.trimmed();
+  if (trimmed.isEmpty()) {
+    result.errorMessage = QStringLiteral("Data directory path is empty.");
+    return result;
+  }
 
-                                                QDir dir;
-                                                const QStringList requiredDirs =
-                                                    {
-                                                        trimmed,
-                                                        AppPaths::blocksDir(
-                                                            trimmed),
-                                                        AppPaths::
-                                                            blockTemplatesDir(
-                                                                trimmed),
-                                                        AppPaths::profilesDir(
-                                                            trimmed),
-                                                        AppPaths::logsDir(
-                                                            trimmed),
-                                                        AppPaths::configDir(
-                                                            trimmed),
-                                                    };
+  QDir dir;
+  const QStringList requiredDirs = {
+      trimmed,
+      AppPaths::blocksDir(trimmed),
+      AppPaths::blockTemplatesDir(trimmed),
+      AppPaths::profilesDir(trimmed),
+      AppPaths::logsDir(trimmed),
+      AppPaths::configDir(trimmed),
+  };
 
-                                                for (const QString &subDir :
-                                                     requiredDirs) {
-                                                  const QFileInfo fi(subDir);
-                                                  if (fi.exists()) {
-                                                    if (!fi.isDir()) {
-                                                      result.errorMessage =
-                                                          QStringLiteral(
-                                                              "Expected "
-                                                              "directory but "
-                                                              "found file: %1")
-                                                              .arg(subDir);
-                                                      return result;
-                                                    }
-                                                    continue;
-                                                  }
+  for (const QString &subDir : requiredDirs) {
+    const QFileInfo fi(subDir);
+    if (fi.exists()) {
+      if (!fi.isDir()) {
+        result.errorMessage =
+            QStringLiteral("Expected directory but found file: %1").arg(subDir);
+        return result;
+      }
+      continue;
+    }
 
-                                                  if (!dir.mkpath(subDir)) {
-                                                    result.errorMessage =
-                                                        QStringLiteral(
-                                                            "Failed to create "
-                                                            "directory: %1")
-                                                            .arg(subDir);
-                                                    return result;
-                                                  }
-                                                  result.createdDirs.append(
-                                                      QDir::cleanPath(subDir));
-                                                }
+    if (!dir.mkpath(subDir)) {
+      result.errorMessage =
+          QStringLiteral("Failed to create directory: %1").arg(subDir);
+      return result;
+    }
+    result.createdDirs.append(QDir::cleanPath(subDir));
+  }
 
-                                                if (createDefaultCatalog) {
-                                                    if (!writeDefaultFileIfMissing(
-                                                            AppPaths::
-                                                                catalogFilePath(
-                                                                    trimmed),
-                                                            defaultCatalogJson(),
-                                                            result)) {
-                                                      return result;
-                                                    }
-                                                  }
+  if (createDefaultCatalog) {
+    if (!writeDefaultFileIfMissing(
+            AppPaths::catalogFilePath(trimmed),
+            []() { return defaultCatalogJson(); }, result)) {
+      return result;
+    }
+  }
 
-                                                  if (createDefaultBlockTemplate) {
-                                                    if (!writeDefaultFileIfMissing(
-                                                            AppPaths::
-                                                                defaultBlockTemplatePath(
-                                                                    trimmed),
-                                                            defaultBlockTemplateJson(),
-                                                            result)) {
-                                                      return result;
-                                                    }
-                                                  }
+  if (createDefaultBlockTemplate) {
+    if (!writeDefaultFileIfMissing(
+            AppPaths::defaultBlockTemplatePath(trimmed),
+            []() { return defaultBlockTemplateJson(); }, result)) {
+      return result;
+    }
+  }
 
-                                                  result.ok = true;
-                                                  return result;
-                                                }
+  result.ok = true;
+  return result;
+}
