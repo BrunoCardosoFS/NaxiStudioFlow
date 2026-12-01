@@ -79,7 +79,8 @@ QMimeData *CatalogListModel::mimeData(const QModelIndexList &indexes) const {
     QDataStream stream(&data, QIODevice::WriteOnly);
     stream << item.title << item.path << item.rawMediaType() << item.durationMs
            << static_cast<qint8>(item.itemType)
-    << static_cast<qint8>(item.commandType) << item.commandId << item.folderId;
+           << static_cast<qint8>(item.commandType) << item.commandId
+           << item.folderId << item.relativePath;
     mime->setData("application/x-catalog-item", data);
     break; // Arrasto de item único
   }

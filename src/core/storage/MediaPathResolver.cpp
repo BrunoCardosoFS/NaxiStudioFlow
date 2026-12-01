@@ -25,9 +25,20 @@ bool isRootPath(const QString &cleaned) {
   return false;
 }
 
+bool pathsEqualNormalized(const QString &normA, const QString &normB) {
+  return QString::compare(normA, normB, pathCaseSensitivity()) == 0;
+}
+
+QString joinNormalizedDirAndRelative(const QString &normDir,
+                                     const QString &relativeSubPath) {
+  if (normDir.endsWith(QLatin1Char('/'))) {
+    return normDir + relativeSubPath;
+  }
+  return normDir + QLatin1Char('/') + relativeSubPath;
+}
+
 bool extractRelativeSubPath(const QString &normalizedFilePath,
-                            const QString &baseDir, QString &outRelative) {
-  const QString normBase = MediaPathResolver::normalizePath(baseDir);
+                            const QString &normBase, QString &outRelative) {
   if (normBase.isEmpty()) {
     return false;
   }
@@ -49,18 +60,42 @@ MediaFileResolution tryResolveInFolder(const FolderItem &folder,
   }
 
   const QString normPrimary = MediaPathResolver::normalizePath(folder.path);
+  QString prioritizedMirror;
+  if (folder.usingMirror && !folder.activePath.isEmpty()) {
+    prioritizedMirror = MediaPathResolver::normalizePath(folder.activePath);
+    if (!prioritizedMirror.isEmpty()) {
+      const QString candidateFile =
+          joinNormalizedDirAndRelative(prioritizedMirror, relativeSubPath);
+      const QFileInfo fi(candidateFile);
+      if (fi.exists() && fi.isFile()) {
+        result.resolvedPath = candidateFile;
+        result.found = true;
+        result.usedMirror =
+            normPrimary.isEmpty() ||
+            !pathsEqualNormalized(prioritizedMirror, normPrimary);
+        result.folderId = folder.id;
+        return result;
+      }
+    }
+  }
+
   const QStringList candidates =
       MediaPathResolver::collectCandidateDirs(folder.path, folder.mirrorPaths);
 
   for (const QString &candidateDir : candidates) {
-    const QString candidateFile = QDir(candidateDir).filePath(relativeSubPath);
+    if (!prioritizedMirror.isEmpty() &&
+        pathsEqualNormalized(candidateDir, prioritizedMirror)) {
+      continue;
+    }
+    const QString candidateFile =
+        joinNormalizedDirAndRelative(candidateDir, relativeSubPath);
     const QFileInfo fi(candidateFile);
     if (fi.exists() && fi.isFile()) {
-      result.resolvedPath = QDir::cleanPath(fi.filePath());
+      result.resolvedPath = candidateFile;
       result.found = true;
       result.usedMirror =
           normPrimary.isEmpty() ||
-          !MediaPathResolver::pathsEqual(candidateDir, normPrimary);
+          !pathsEqualNormalized(candidateDir, normPrimary);
       result.folderId = folder.id;
       return result;
     }
@@ -134,7 +169,8 @@ bool MediaPathResolver::parseCatalogUri(const QString &uri, QString &outFolderId
   outRelativePath.clear();
 
   const QString trimmed = uri.trimmed();
-  if (!isCatalogUri(trimmed)) {
+  if (!trimmed.startsWith(QLatin1String(kCatalogUriScheme),
+                          Qt::CaseInsensitive)) {
     return false;
   }
 
@@ -234,8 +270,7 @@ QString MediaPathResolver::normalizePath(const QString &path) {
 }
 
 bool MediaPathResolver::pathsEqual(const QString &a, const QString &b) {
-  return QString::compare(normalizePath(a), normalizePath(b),
-                          pathCaseSensitivity()) == 0;
+  return pathsEqualNormalized(normalizePath(a), normalizePath(b));
 }
 
 QStringList MediaPathResolver::collectCandidateDirs(const QString &primaryPath,
@@ -247,7 +282,7 @@ QStringList MediaPathResolver::collectCandidateDirs(const QString &primaryPath,
       return;
     }
     for (const QString &existing : std::as_const(result)) {
-      if (pathsEqual(existing, norm)) {
+      if (pathsEqualNormalized(existing, norm)) {
         return;
       }
     }
@@ -282,7 +317,8 @@ FolderDirectoryResolution MediaPathResolver::resolveFolderDirectory(
     if (normMirror.isEmpty()) {
       continue;
     }
-    if (!normPrimary.isEmpty() && pathsEqual(normMirror, normPrimary)) {
+    if (!normPrimary.isEmpty() &&
+        pathsEqualNormalized(normMirror, normPrimary)) {
       continue;
     }
     const QFileInfo fi(normMirror);
@@ -303,6 +339,19 @@ MediaPathResolver::resolveFolderDirectory(const FolderItem &folder) {
   return resolveFolderDirectory(folder.path, folder.mirrorPaths);
 }
 
+MediaFileResolution
+MediaPathResolver::resolveCatalogUriInFolder(const FolderItem &folder,
+                                             const QString &relativePath) {
+  if (folder.isHeader() || folder.isCommandFolder()) {
+    return MediaFileResolution{};
+  }
+  const QString cleanRel = sanitizeRelativePath(relativePath);
+  if (cleanRel.isEmpty()) {
+    return MediaFileResolution{};
+  }
+  return tryResolveInFolder(folder, cleanRel);
+}
+
 MediaFileResolution MediaPathResolver::resolveMediaFile(
     const QString &originalPath, const QVector<FolderItem> &folders,
     const QString &preferredFolderId) {
@@ -315,7 +364,8 @@ MediaFileResolution MediaPathResolver::resolveMediaFile(
     return result;
   }
 
-  if (isCatalogUri(trimmed)) {
+  if (trimmed.startsWith(QLatin1String(kCatalogUriScheme),
+                         Qt::CaseInsensitive)) {
     QString uriFolderId;
     QString relativePath;
     if (!parseCatalogUri(trimmed, uriFolderId, relativePath)) {

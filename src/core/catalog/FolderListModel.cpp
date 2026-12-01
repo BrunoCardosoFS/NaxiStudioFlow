@@ -77,11 +77,16 @@ Qt::ItemFlags FolderListModel::flags(const QModelIndex &index) const {
 void FolderListModel::loadFromDatabase(const QString &pathDB) {
   beginResetModel();
   m_items.clear();
+  m_mediaFoldersCache.clear();
+  m_mediaFolderIndexById.clear();
 
   const QVector<FolderItem> loadedFolders = CatalogRepository::loadFolders(pathDB);
 
   // Agrupa as pastas por categoria (tipo)
   QHash<MediaType, QVector<FolderItem>> groupedFolders;
+  m_mediaFoldersCache.reserve(loadedFolders.size());
+  m_mediaFolderIndexById.reserve(loadedFolders.size());
+
   for (FolderItem item : loadedFolders) {
     if (item.isCommandFolder()) {
       item.activePath.clear();
@@ -93,6 +98,11 @@ void FolderListModel::loadFromDatabase(const QString &pathDB) {
       item.activePath = res.resolvedDir;
       item.usingMirror = res.usedMirror;
       item.accessible = res.found;
+
+      if (!item.id.isEmpty()) {
+        m_mediaFolderIndexById.insert(item.id, m_mediaFoldersCache.size());
+      }
+      m_mediaFoldersCache.append(item);
     }
     groupedFolders[item.type].append(std::move(item));
   }
@@ -148,18 +158,24 @@ void FolderListModel::loadFromDatabase(const QString &pathDB) {
 void FolderListModel::clear() {
   beginResetModel();
   m_items.clear();
+  m_mediaFoldersCache.clear();
+  m_mediaFolderIndexById.clear();
   endResetModel();
 }
 
-QVector<FolderItem> FolderListModel::mediaFolders() const {
-  QVector<FolderItem> result;
-  result.reserve(m_items.size());
-  for (const FolderItem &item : std::as_const(m_items)) {
-    if (!item.isHeader() && !item.isCommandFolder()) {
-      result.append(item);
-    }
+const FolderItem *FolderListModel::mediaFolderById(const QString &id) const {
+  if (id.isEmpty()) {
+    return nullptr;
   }
-  return result;
+  const auto it = m_mediaFolderIndexById.constFind(id);
+  if (it == m_mediaFolderIndexById.constEnd()) {
+    return nullptr;
+  }
+  const int idx = it.value();
+  if (idx < 0 || idx >= m_mediaFoldersCache.size()) {
+    return nullptr;
+  }
+  return &m_mediaFoldersCache.at(idx);
 }
 
 const FolderItem *FolderListModel::itemAt(int row) const {

@@ -16,6 +16,7 @@ struct CatalogItem {
   qint64 durationMs = 0;
   QString folderName;
   QString folderId;
+  QString relativePath;
   CommandType commandType = CommandType::None;
   QString commandId;
 

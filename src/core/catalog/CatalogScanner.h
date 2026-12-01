@@ -34,18 +34,16 @@ public slots:
   void scanLocal(int requestId, const QString &path,
                  const QStringList &mirrorPaths, const QString &search,
                  MediaType mediaType, const QString &folderId = QString());
-                 void scanGlobal(int requestId,
-                                 const QList<CatalogFolderTarget> &folders,
-                                 const QString &search);
-                 void cancel(int requestId);
+  void scanGlobal(int requestId, const QList<CatalogFolderTarget> &folders,
+                  const QString &search);
+  void cancel(int requestId);
 
-               signals:
-                 void scanFinished(int requestId,
-                                   const QVector<CatalogItem> &list,
-                                   const QString &pathFolder, bool isGlobal);
+signals:
+  void scanFinished(int requestId, const QVector<CatalogItem> &list,
+                    const QString &pathFolder, bool isGlobal);
 
-               private:
-                 QAtomicInt m_cancelledRequestId{0};
+private:
+  QAtomicInt m_cancelledRequestId{0};
 };
 
 class CatalogScanner : public QObject {
@@ -60,34 +58,30 @@ public:
                  const QString &search,
                  MediaType mediaType = MediaType::Jingle,
                  const QString &folderId = QString());
-                 void scanGlobal(const QList<CatalogFolderTarget> &folders,
-                                 const QString &search);
-                 void cancelCurrentScan();
+  void scanGlobal(const QList<CatalogFolderTarget> &folders,
+                  const QString &search);
+  void cancelCurrentScan();
 
-               signals:
-                 void requestScanLocal(int requestId, const QString &path,
-                                       const QStringList &mirrorPaths,
-                                       const QString &search,
+signals:
+  void requestScanLocal(int requestId, const QString &path,
+                        const QStringList &mirrorPaths, const QString &search,
                         MediaType mediaType, const QString &folderId);
-                        void requestScanGlobal(
-                            int requestId,
-                            const QList<CatalogFolderTarget> &folders,
-                            const QString &search);
-                        void requestCancel(int requestId);
+  void requestScanGlobal(int requestId,
+                         const QList<CatalogFolderTarget> &folders,
+                         const QString &search);
+  void requestCancel(int requestId);
 
-                        void finish(const QVector<CatalogItem> &list,
-                                    const QString &pathFolder, bool isGlobal);
+  void finish(const QVector<CatalogItem> &list, const QString &pathFolder,
+              bool isGlobal);
 
-                      private slots:
-                        void onScanFinished(int requestId,
-                                            const QVector<CatalogItem> &list,
-                                            const QString &pathFolder,
-                                            bool isGlobal);
+private slots:
+  void onScanFinished(int requestId, const QVector<CatalogItem> &list,
+                      const QString &pathFolder, bool isGlobal);
 
-                      private:
-                        QThread m_workerThread;
-                        CatalogScannerWorker *m_worker = nullptr;
-                        QAtomicInt m_currentRequestId{0};
+private:
+  QThread m_workerThread;
+  CatalogScannerWorker *m_worker = nullptr;
+  QAtomicInt m_currentRequestId{0};
 };
 
 #endif // CATALOGSCANNER_H

@@ -45,6 +45,10 @@ public:
   static FolderDirectoryResolution
   resolveFolderDirectory(const FolderItem &folder);
 
+  static MediaFileResolution
+  resolveCatalogUriInFolder(const FolderItem &folder,
+                            const QString &relativePath);
+
   // Local cascade (primary -> mirrorPaths). Supports both
   // catalog://<folderId>/<relPath> and absolute file paths. Returns found=false
   // when absent so M18 can later plug NaxServer network streaming as step 3.

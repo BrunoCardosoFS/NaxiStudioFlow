@@ -2,6 +2,8 @@
 #define FOLDERLISTMODEL_H
 
 #include <QAbstractListModel>
+#include <QHash>
+#include <QString>
 #include <QVector>
 
 #include "core/catalog/FolderItem.h"
@@ -19,7 +21,8 @@ public:
   void clear();
 
   const QVector<FolderItem> &items() const { return m_items; }
-  QVector<FolderItem> mediaFolders() const;
+  const QVector<FolderItem> &mediaFolders() const { return m_mediaFoldersCache; }
+  const FolderItem *mediaFolderById(const QString &id) const;
   const FolderItem *itemAt(int row) const;
   QModelIndex indexForId(const QString &id) const;
   QModelIndex indexForPath(const QString &path) const;
@@ -27,6 +30,8 @@ public:
 
 private:
   QVector<FolderItem> m_items;
+  QVector<FolderItem> m_mediaFoldersCache;
+  QHash<QString, int> m_mediaFolderIndexById;
 };
 
 #endif // FOLDERLISTMODEL_H

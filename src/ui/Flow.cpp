@@ -20,6 +20,7 @@
 #include <QGridLayout>
 
 #include <QDateTime>
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QTimer>
@@ -42,6 +43,8 @@ Flow::Flow(QWidget *parent) : QMainWindow(parent), ui(new Ui::Flow) {
   DataBootstrap::initialize(m_dataDir);
 
   this->catalogWidget = new CatalogWidget(this);
+  connect(this->catalogWidget, &CatalogWidget::foldersRefreshed, this,
+          [this]() { m_resolvedMediaPathCache.clear(); });
   this->catalogWidget->setDatabasePath(m_dataDir);
   this->ui->DocCatalogWidget->layout()->addWidget(this->catalogWidget);
 
@@ -226,10 +229,40 @@ bool Flow::eventFilter(QObject *watched, QEvent *event) {
 }
 
 QString Flow::resolveMediaPath(const QString &path) const {
-  if (!this->catalogWidget || !this->catalogWidget->folderModel()) {
+  if (path.isEmpty() || !this->catalogWidget ||
+      !this->catalogWidget->folderModel()) {
     return path;
   }
-  const MediaFileResolution res = MediaPathResolver::resolveMediaFile(
-      path, this->catalogWidget->folderModel()->mediaFolders());
-  return res.found ? res.resolvedPath : path;
+
+  const auto cachedIt = m_resolvedMediaPathCache.constFind(path);
+  if (cachedIt != m_resolvedMediaPathCache.constEnd()) {
+    const QString &cachedPath = cachedIt.value();
+    if (QFileInfo::exists(cachedPath)) {
+      return cachedPath;
+    }
+    m_resolvedMediaPathCache.remove(path);
+  }
+
+  const FolderListModel *folderModel = this->catalogWidget->folderModel();
+  MediaFileResolution res;
+
+  QString folderId;
+  QString relativePath;
+  if (MediaPathResolver::parseCatalogUri(path, folderId, relativePath)) {
+    const FolderItem *folder = folderModel->mediaFolderById(folderId);
+    if (folder) {
+      res = MediaPathResolver::resolveCatalogUriInFolder(*folder, relativePath);
+    }
+  } else {
+    res = MediaPathResolver::resolveMediaFile(path, folderModel->mediaFolders());
+  }
+
+  if (res.found) {
+    if (m_resolvedMediaPathCache.size() >= 4096) {
+      m_resolvedMediaPathCache.clear();
+    }
+    m_resolvedMediaPathCache.insert(path, res.resolvedPath);
+    return res.resolvedPath;
+  }
+  return path;
 }

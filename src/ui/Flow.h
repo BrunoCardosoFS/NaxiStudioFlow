@@ -2,6 +2,7 @@
 #define FLOW_H
 
 #include <QCloseEvent>
+#include <QHash>
 #include <QList>
 #include <QLocale>
 #include <QMainWindow>
@@ -48,6 +49,7 @@ private:
   std::unique_ptr<BlockRepository> m_blockRepository;
   PlaylistBlockSync *m_playlistBlockSync = nullptr;
   QPointer<MixEditor> m_mixEditor;
+  mutable QHash<QString, QString> m_resolvedMediaPathCache;
 
   QString resolveMediaPath(const QString &path) const;
   void saveLayout();

@@ -226,6 +226,7 @@ void PlaylistView::dropEvent(QDropEvent *event) {
     qint8 rawCommandType = static_cast<qint8>(CommandType::None);
     QString commandId;
     QString folderId;
+    QString relativePath;
 
     stream >> title >> path >> rawMediaType;
     if (stream.status() == QDataStream::Ok && !stream.atEnd()) {
@@ -236,6 +237,9 @@ void PlaylistView::dropEvent(QDropEvent *event) {
     }
     if (stream.status() == QDataStream::Ok && !stream.atEnd()) {
       stream >> folderId;
+    }
+    if (stream.status() == QDataStream::Ok && !stream.atEnd()) {
+      stream >> relativePath;
     }
 
     if (stream.status() != QDataStream::Ok ||
@@ -268,9 +272,11 @@ void PlaylistView::dropEvent(QDropEvent *event) {
 
     QString storedPath = path;
     if (!folderId.trimmed().isEmpty()) {
-      const QString fileName = QFileInfo(path).fileName();
+      const QString rel = !relativePath.trimmed().isEmpty()
+                              ? relativePath.trimmed()
+                              : QFileInfo(path).fileName();
       const QString catalogUri =
-          MediaPathResolver::makeCatalogUri(folderId, fileName);
+          MediaPathResolver::makeCatalogUri(folderId, rel);
       if (!catalogUri.isEmpty()) {
         storedPath = catalogUri;
       }
