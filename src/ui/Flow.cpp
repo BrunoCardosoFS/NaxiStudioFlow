@@ -40,7 +40,12 @@ Flow::Flow(QWidget *parent) : QMainWindow(parent), ui(new Ui::Flow) {
   // this->ui->DockTop->setTitleBarWidget(nullptr);
 
   m_dataDir = AppPaths::resolveDataDir(this->settings);
-  DataBootstrap::initialize(m_dataDir);
+  const DataBootstrapResult bootstrapRes = DataBootstrap::initialize(m_dataDir);
+  if (!bootstrapRes.ok) {
+    qWarning() << "DataBootstrap failed:" << bootstrapRes.errorMessage;
+  }
+  m_resolvedMediaPathCache.setMaxCost(4096);
+  m_mediaCacheClock.start();
 
   this->catalogWidget = new CatalogWidget(this);
   connect(this->catalogWidget, &CatalogWidget::foldersRefreshed, this,
@@ -61,6 +66,8 @@ Flow::Flow(QWidget *parent) : QMainWindow(parent), ui(new Ui::Flow) {
   this->playlistManager = new PlaylistManager(this);
   this->playlistManager->setMediaPathResolver(
       [this](const QString &path) { return resolveMediaPath(path); });
+  connect(this->playlistManager, &PlaylistManager::playbackError, this,
+          [this](int, const QString &) { m_resolvedMediaPathCache.clear(); });
 
   m_blockRepository = std::make_unique<BlockRepository>(m_dataDir);
   m_playlistBlockSync = new PlaylistBlockSync(
@@ -234,11 +241,20 @@ QString Flow::resolveMediaPath(const QString &path) const {
     return path;
   }
 
-  const auto cachedIt = m_resolvedMediaPathCache.constFind(path);
-  if (cachedIt != m_resolvedMediaPathCache.constEnd()) {
-    const QString &cachedPath = cachedIt.value();
-    if (QFileInfo::exists(cachedPath)) {
-      return cachedPath;
+  constexpr qint64 kPositiveCacheTtlMs = 4000;
+  constexpr qint64 kNegativeCacheTtlMs = 5000;
+  const qint64 nowMs =
+      m_mediaCacheClock.isValid() ? m_mediaCacheClock.elapsed() : 0;
+
+  if (CachedMediaPath *cached = m_resolvedMediaPathCache.object(path)) {
+    const qint64 ttlMs =
+        cached->found ? kPositiveCacheTtlMs : kNegativeCacheTtlMs;
+    if ((nowMs - cached->timestampMs) < ttlMs) {
+      return cached->found ? cached->resolvedPath : path;
+    }
+    if (cached->found && QFileInfo::exists(cached->resolvedPath)) {
+      cached->timestampMs = nowMs;
+      return cached->resolvedPath;
     }
     m_resolvedMediaPathCache.remove(path);
   }
@@ -257,12 +273,8 @@ QString Flow::resolveMediaPath(const QString &path) const {
     res = MediaPathResolver::resolveMediaFile(path, folderModel->mediaFolders());
   }
 
-  if (res.found) {
-    if (m_resolvedMediaPathCache.size() >= 4096) {
-      m_resolvedMediaPathCache.clear();
-    }
-    m_resolvedMediaPathCache.insert(path, res.resolvedPath);
-    return res.resolvedPath;
-  }
-  return path;
+  auto *entry = new CachedMediaPath{res.found ? res.resolvedPath : QString(),
+                                    res.found, nowMs};
+  m_resolvedMediaPathCache.insert(path, entry);
+  return res.found ? res.resolvedPath : path;
 }

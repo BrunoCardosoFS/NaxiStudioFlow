@@ -1,8 +1,9 @@
 #ifndef FLOW_H
 #define FLOW_H
 
+#include <QCache>
 #include <QCloseEvent>
-#include <QHash>
+#include <QElapsedTimer>
 #include <QList>
 #include <QLocale>
 #include <QMainWindow>
@@ -48,8 +49,15 @@ private:
   PlaylistItemDelegate *playlistDelegate = nullptr;
   std::unique_ptr<BlockRepository> m_blockRepository;
   PlaylistBlockSync *m_playlistBlockSync = nullptr;
+  struct CachedMediaPath {
+    QString resolvedPath;
+    bool found = false;
+    qint64 timestampMs = 0;
+  };
+
   QPointer<MixEditor> m_mixEditor;
-  mutable QHash<QString, QString> m_resolvedMediaPathCache;
+  mutable QCache<QString, CachedMediaPath> m_resolvedMediaPathCache;
+  mutable QElapsedTimer m_mediaCacheClock;
 
   QString resolveMediaPath(const QString &path) const;
   void saveLayout();

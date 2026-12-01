@@ -108,6 +108,7 @@ private:
   QTimer *m_probeTimeoutTimer = nullptr;
   QList<QUuid> m_pendingDurationProbes;
   QUuid m_activeProbeUuid;
+  QString m_activeProbeResolvedPath;
   QUuid m_pendingOverlayUuid;
   DurationResolver m_durationResolver;
   MediaPathResolverFn m_mediaPathResolver;
@@ -128,7 +129,8 @@ private:
   void processNextDurationProbe();
   void finalizeActiveDurationProbe(qint64 durationMs);
   void cancelAllDurationProbes();
-  void applyProbedDuration(const QUuid &uuid, qint64 durationMs);
+  void applyProbedDuration(const QUuid &uuid, qint64 durationMs,
+                           const QString &resolvedPath = QString());
 };
 
 #endif // PLAYLISTLISTMODEL_H

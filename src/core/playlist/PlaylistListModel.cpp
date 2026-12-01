@@ -1111,7 +1111,7 @@ void PlaylistListModel::enqueueDurationProbe(const QUuid &uuid) {
     const QString resolvedPath = resolveMediaPath(item->path);
     const qint64 resolved = m_durationResolver(resolvedPath);
     if (resolved > 0) {
-      applyProbedDuration(uuid, resolved);
+      applyProbedDuration(uuid, resolved, resolvedPath);
     }
     return;
   }
@@ -1212,6 +1212,7 @@ void PlaylistListModel::processNextDurationProbe() {
     }
 
     m_activeProbeUuid = uuid;
+    m_activeProbeResolvedPath = resolvedPath;
     m_probeTimeoutTimer->start(5000);
     m_probePlayer->setSource(targetUrl);
     return;
@@ -1228,13 +1229,15 @@ void PlaylistListModel::finalizeActiveDurationProbe(qint64 durationMs) {
   }
 
   const QUuid finishedUuid = m_activeProbeUuid;
+  const QString resolvedPath = m_activeProbeResolvedPath;
   m_activeProbeUuid = QUuid();
+  m_activeProbeResolvedPath.clear();
   if (m_probeTimeoutTimer) {
     m_probeTimeoutTimer->stop();
   }
 
   if (durationMs > 0) {
-    applyProbedDuration(finishedUuid, durationMs);
+    applyProbedDuration(finishedUuid, durationMs, resolvedPath);
   }
 
   QMetaObject::invokeMethod(this, &PlaylistListModel::processNextDurationProbe,
@@ -1244,6 +1247,7 @@ void PlaylistListModel::finalizeActiveDurationProbe(qint64 durationMs) {
 void PlaylistListModel::cancelAllDurationProbes() {
   m_pendingDurationProbes.clear();
   m_activeProbeUuid = QUuid();
+  m_activeProbeResolvedPath.clear();
   if (m_probeTimeoutTimer) {
     m_probeTimeoutTimer->stop();
   }
@@ -1253,13 +1257,17 @@ void PlaylistListModel::cancelAllDurationProbes() {
 }
 
 void PlaylistListModel::applyProbedDuration(const QUuid &uuid,
-                                            qint64 durationMs) {
+                                            qint64 durationMs,
+                                            const QString &resolvedPath) {
   const int row = rowForUuid(uuid);
   const PlaylistItem *item = itemAt(row);
   if (item && item->type == ItemType::Media && item->durationMs <= 0 &&
       durationMs > 0) {
     if (!item->path.isEmpty()) {
       cacheDuration(item->path, durationMs);
+    }
+    if (!resolvedPath.isEmpty() && resolvedPath != item->path) {
+      cacheDuration(resolvedPath, durationMs);
     }
     const qint64 endPt = (item->endPoint > 0 && item->endPoint <= durationMs)
                              ? item->endPoint
