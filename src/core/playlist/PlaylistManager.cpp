@@ -533,10 +533,10 @@ void PlaylistManager::startPlaybackFromRow(int startRow, bool fadeOutOutgoing) {
     return -1;
   };
 
-  auto selectTargetSlotForMedia = [&](const PlaylistItem *mediaItem) -> int {
+  auto selectTargetSlotForMedia = [&](const PlaylistItem *mediaItem,
+                                      const QString &resolvedPath) -> int {
     int slotIdx = -1;
     if (mediaItem && mediaItem->type == ItemType::Media) {
-      const QString resolvedPath = resolveItemPath(mediaItem->path);
       const int preloadedSlot =
           findSlotForItem(mediaItem->uuid, resolvedPath);
       if (preloadedSlot >= 0 && m_slots[preloadedSlot].player &&
@@ -641,7 +641,7 @@ void PlaylistManager::startPlaybackFromRow(int startRow, bool fadeOutOutgoing) {
     }
 
     const QString resolvedPath = resolveItemPath(item->path);
-    const int targetSlot = selectTargetSlotForMedia(item);
+    const int targetSlot = selectTargetSlotForMedia(item, resolvedPath);
     PlayerSlot &slot = m_slots[targetSlot];
     const bool alreadyPreloaded =
         (slot.itemUuid == item->uuid && slot.loadedPath == resolvedPath &&

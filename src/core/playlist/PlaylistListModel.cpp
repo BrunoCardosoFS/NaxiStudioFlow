@@ -264,6 +264,9 @@ void PlaylistListModel::addItem(const PlaylistItem &item) {
   recalculateBlockMetadata();
 
   if (copy.isEntry()) {
+    if (copy.isLocallyModified) {
+      markBlockLocallyModified(m_items.size() - 1);
+    }
     const QUuid blkId = blockUuidForRow(m_items.size() - 1);
     if (!blkId.isNull()) {
       emitBlocksModified({blkId});
@@ -310,6 +313,9 @@ void PlaylistListModel::insertItem(int row, const PlaylistItem &item) {
   recalculateBlockMetadata();
 
   if (copy.isEntry()) {
+    if (copy.isLocallyModified) {
+      markBlockLocallyModified(targetRow);
+    }
     const QUuid blkId = blockUuidForRow(targetRow);
     if (!blkId.isNull()) {
       emitBlocksModified({blkId});
@@ -391,6 +397,7 @@ bool PlaylistListModel::removeItem(int row) {
 
   const QUuid removedUuid = m_items.at(row).uuid;
   const QUuid affectedBlockUuid = blockUuidForRow(row);
+  markBlockLocallyModified(row);
   m_pendingDurationProbes.removeAll(removedUuid);
   if (m_activeProbeUuid == removedUuid) {
     m_activeProbeUuid = QUuid();
@@ -626,553 +633,563 @@ void PlaylistListModel::updateItemMixMetadata(
     qint64 volumeUpStartPoint, qint64 volumeUpEndPoint,
     qint64 volumeDownStartPoint, qint64 volumeDownEndPoint,
     bool markCustomMix) {
-      if (row < 0 || row >= m_items.size() ||
-          m_items.at(row).type != ItemType::Media) {
-        return;
-      }
+  if (row < 0 || row >= m_items.size() ||
+      m_items.at(row).type != ItemType::Media) {
+    return;
+  }
 
-      PlaylistItem &item = m_items[row];
-      QList<int> changedRoles;
-      bool affectsSchedule = false;
+  PlaylistItem &item = m_items[row];
+  QList<int> changedRoles;
+  bool affectsSchedule = false;
 
-      if (markCustomMix) {
-        if (!item.hasCustomMix) {
-          item.hasCustomMix = true;
-          changedRoles.append(HasCustomMixRole);
-        }
-        item.isLocallyModified = true;
-      }
+  if (markCustomMix) {
+    if (!item.hasCustomMix) {
+      item.hasCustomMix = true;
+      changedRoles.append(HasCustomMixRole);
+    }
+    item.isLocallyModified = true;
+    markBlockLocallyModified(row);
+  }
 
-      if (item.durationMs != durationMs) {
-        item.durationMs = durationMs;
-        changedRoles.append(DurationRole);
-        affectsSchedule = true;
-      }
-      if (item.startPoint != startPoint) {
-        item.startPoint = startPoint;
-        changedRoles.append(StartPointRole);
-        affectsSchedule = true;
-      }
-      if (item.endPoint != endPoint) {
-        item.endPoint = endPoint;
-        changedRoles.append(EndPointRole);
-        affectsSchedule = true;
-      }
-      if (item.mixStart != mixStart) {
-        item.mixStart = mixStart;
-        changedRoles.append(MixStartRole);
-        affectsSchedule = true;
-      }
-      if (item.mixEnd != mixEnd) {
-        item.mixEnd = mixEnd;
-        changedRoles.append(MixEndRole);
-        affectsSchedule = true;
-      }
-      if (item.fadeInEndPoint != fadeInEndPoint) {
-        item.fadeInEndPoint = fadeInEndPoint;
-        changedRoles.append(FadeInEndPointRole);
-      }
-      if (item.fadeOutStartPoint != fadeOutStartPoint) {
-        item.fadeOutStartPoint = fadeOutStartPoint;
-        changedRoles.append(FadeOutStartPointRole);
-      }
-      if (std::abs(item.startVolume - startVolume) > 1e-4f) {
-        item.startVolume = startVolume;
-        changedRoles.append(StartVolumeRole);
-      }
-      if (std::abs(item.endVolume - endVolume) > 1e-4f) {
-        item.endVolume = endVolume;
-        changedRoles.append(EndVolumeRole);
-      }
-      if (item.volumeUpStartPoint != volumeUpStartPoint) {
-        item.volumeUpStartPoint = volumeUpStartPoint;
-        changedRoles.append(VolumeUpStartPointRole);
-      }
-      if (item.volumeUpEndPoint != volumeUpEndPoint) {
-        item.volumeUpEndPoint = volumeUpEndPoint;
-        changedRoles.append(VolumeUpEndPointRole);
-      }
-      if (item.volumeDownStartPoint != volumeDownStartPoint) {
-        item.volumeDownStartPoint = volumeDownStartPoint;
-        changedRoles.append(VolumeDownStartPointRole);
-      }
-      if (item.volumeDownEndPoint != volumeDownEndPoint) {
-        item.volumeDownEndPoint = volumeDownEndPoint;
-        changedRoles.append(VolumeDownEndPointRole);
-      }
+  if (item.durationMs != durationMs) {
+    item.durationMs = durationMs;
+    changedRoles.append(DurationRole);
+    affectsSchedule = true;
+  }
+  if (item.startPoint != startPoint) {
+    item.startPoint = startPoint;
+    changedRoles.append(StartPointRole);
+    affectsSchedule = true;
+  }
+  if (item.endPoint != endPoint) {
+    item.endPoint = endPoint;
+    changedRoles.append(EndPointRole);
+    affectsSchedule = true;
+  }
+  if (item.mixStart != mixStart) {
+    item.mixStart = mixStart;
+    changedRoles.append(MixStartRole);
+    affectsSchedule = true;
+  }
+  if (item.mixEnd != mixEnd) {
+    item.mixEnd = mixEnd;
+    changedRoles.append(MixEndRole);
+    affectsSchedule = true;
+  }
+  if (item.fadeInEndPoint != fadeInEndPoint) {
+    item.fadeInEndPoint = fadeInEndPoint;
+    changedRoles.append(FadeInEndPointRole);
+  }
+  if (item.fadeOutStartPoint != fadeOutStartPoint) {
+    item.fadeOutStartPoint = fadeOutStartPoint;
+    changedRoles.append(FadeOutStartPointRole);
+  }
+  if (std::abs(item.startVolume - startVolume) > 1e-4f) {
+    item.startVolume = startVolume;
+    changedRoles.append(StartVolumeRole);
+  }
+  if (std::abs(item.endVolume - endVolume) > 1e-4f) {
+    item.endVolume = endVolume;
+    changedRoles.append(EndVolumeRole);
+  }
+  if (item.volumeUpStartPoint != volumeUpStartPoint) {
+    item.volumeUpStartPoint = volumeUpStartPoint;
+    changedRoles.append(VolumeUpStartPointRole);
+  }
+  if (item.volumeUpEndPoint != volumeUpEndPoint) {
+    item.volumeUpEndPoint = volumeUpEndPoint;
+    changedRoles.append(VolumeUpEndPointRole);
+  }
+  if (item.volumeDownStartPoint != volumeDownStartPoint) {
+    item.volumeDownStartPoint = volumeDownStartPoint;
+    changedRoles.append(VolumeDownStartPointRole);
+  }
+  if (item.volumeDownEndPoint != volumeDownEndPoint) {
+    item.volumeDownEndPoint = volumeDownEndPoint;
+    changedRoles.append(VolumeDownEndPointRole);
+  }
 
-      if (changedRoles.isEmpty()) {
-        return;
-      }
+  if (changedRoles.isEmpty()) {
+    return;
+  }
 
-      const QModelIndex idx = index(row, 0);
-      emit dataChanged(idx, idx, changedRoles);
+  const QModelIndex idx = index(row, 0);
+  emit dataChanged(idx, idx, changedRoles);
 
-      if (affectsSchedule) {
-        recalculateBlockMetadata();
-      }
+  if (affectsSchedule) {
+    recalculateBlockMetadata();
+  }
 
-      const QUuid blkId = blockUuidForRow(row);
-      if (!blkId.isNull()) {
-        emitBlocksModified({blkId});
+  const QUuid blkId = blockUuidForRow(row);
+  if (!blkId.isNull()) {
+    emitBlocksModified({blkId});
+  }
+}
+
+bool PlaylistListModel::moveItem(int fromRow, int toRow) {
+  if (fromRow < 0 || fromRow >= m_items.size() || toRow < 0 ||
+      toRow >= m_items.size()) {
+    return false;
+  }
+  if (fromRow == toRow)
+    return false;
+
+  if (!m_items.at(fromRow).isEntry()) {
+    return false;
+  }
+
+  int lockedRow = lastLockedRow();
+  if (lockedRow >= 0 && (fromRow <= lockedRow || toRow <= lockedRow)) {
+    return false;
+  }
+
+  const int dropRow = (toRow > fromRow) ? (toRow + 1) : toRow;
+  if (!isDropRowBetweenMarkers(dropRow)) {
+    return false;
+  }
+
+  const QUuid fromBlockId = blockUuidForRow(fromRow);
+
+  int destination = toRow > fromRow ? toRow + 1 : toRow;
+  beginMoveRows(QModelIndex(), fromRow, fromRow, QModelIndex(), destination);
+  m_items.move(fromRow, toRow);
+  const int rangeStart = qMin(fromRow, toRow);
+  const int rangeEnd = qMax(fromRow, toRow);
+  for (int i = rangeStart; i <= rangeEnd; ++i) {
+    m_uuidRowMap.insert(m_items.at(i).uuid, i);
+  }
+  m_items[toRow].isLocallyModified = true;
+  endMoveRows();
+
+  recalculateBlockMetadata();
+
+  const QUuid toBlockId = blockUuidForRow(toRow);
+  QVector<QUuid> affected;
+  if (!toBlockId.isNull()) {
+    const int toMarkerRow = rowForUuid(toBlockId);
+    if (toMarkerRow >= 0) {
+      m_items[toMarkerRow].isLocallyModified = true;
+    }
+    affected.append(toBlockId);
+  }
+  if (!fromBlockId.isNull() && fromBlockId != toBlockId) {
+    const int fromMarkerRow = rowForUuid(fromBlockId);
+    if (fromMarkerRow >= 0) {
+      m_items[fromMarkerRow].isLocallyModified = true;
+    }
+    affected.append(fromBlockId);
+  }
+  if (!affected.isEmpty()) {
+    emitBlocksModified(affected);
+  }
+  return true;
+}
+
+void PlaylistListModel::recalculateBlockMetadata() {
+  recalculateBlockMetadataInternal(-2, -1, true);
+}
+
+void PlaylistListModel::recalculateBlockMetadataInternal(
+    int overridePlayingRow, int mixingOutgoingRow, bool emitDataChanged) {
+  if (m_items.isEmpty()) {
+    m_playingRow = -1;
+    m_lastLockedRow = -1;
+    return;
+  }
+
+  // Snapshot derived fields without QString copies when dataChanged is enabled.
+  struct Derived {
+    qint64 estimatedTimeMs;
+    qint64 totalDurationMs;
+    int itemsCount;
+    PlaylistItemStatus status;
+    BlockType blockType;
+    bool hasMarkerText;
+  };
+  QVector<Derived> before;
+  if (emitDataChanged) {
+    before.reserve(m_items.size());
+    for (const PlaylistItem &it : std::as_const(m_items)) {
+      before.append({it.estimatedTimeMs, it.totalDurationMs, it.itemsCount,
+                     it.status, it.blockType, !it.markerText.isEmpty()});
+    }
+  }
+
+  if (overridePlayingRow >= 0 && overridePlayingRow < m_items.size()) {
+    m_playingRow = overridePlayingRow;
+    for (int i = 0; i < m_items.size(); ++i) {
+      if (i != overridePlayingRow && i != mixingOutgoingRow &&
+          m_items.at(i).status == PlaylistItemStatus::Playing) {
+        m_items[i].playerId = -1;
       }
     }
-
-    bool PlaylistListModel::moveItem(int fromRow, int toRow) {
-      if (fromRow < 0 || fromRow >= m_items.size() || toRow < 0 ||
-          toRow >= m_items.size()) {
-        return false;
+  } else {
+    m_playingRow = -1;
+    for (int i = 0; i < m_items.size(); ++i) {
+      const PlaylistItem &it = m_items.at(i);
+      if (it.isEntry() && it.status == PlaylistItemStatus::Playing) {
+        m_playingRow = i;
+        break;
       }
-      if (fromRow == toRow)
-        return false;
-
-      if (!m_items.at(fromRow).isEntry()) {
-        return false;
-      }
-
-      int lockedRow = lastLockedRow();
-      if (lockedRow >= 0 && (fromRow <= lockedRow || toRow <= lockedRow)) {
-        return false;
-      }
-
-      const int dropRow = (toRow > fromRow) ? (toRow + 1) : toRow;
-      if (!isDropRowBetweenMarkers(dropRow)) {
-        return false;
-      }
-
-      const QUuid fromBlockId = blockUuidForRow(fromRow);
-
-      int destination = toRow > fromRow ? toRow + 1 : toRow;
-      beginMoveRows(QModelIndex(), fromRow, fromRow, QModelIndex(),
-                    destination);
-      m_items.move(fromRow, toRow);
-      const int rangeStart = qMin(fromRow, toRow);
-      const int rangeEnd = qMax(fromRow, toRow);
-      for (int i = rangeStart; i <= rangeEnd; ++i) {
-        m_uuidRowMap.insert(m_items.at(i).uuid, i);
-      }
-      endMoveRows();
-
-      recalculateBlockMetadata();
-
-      const QUuid toBlockId = blockUuidForRow(toRow);
-      QVector<QUuid> affected;
-      if (!toBlockId.isNull()) {
-        affected.append(toBlockId);
-      }
-      if (!fromBlockId.isNull() && fromBlockId != toBlockId) {
-        affected.append(fromBlockId);
-      }
-      if (!affected.isEmpty()) {
-        emitBlocksModified(affected);
-      }
-      return true;
     }
+  }
 
-    void PlaylistListModel::recalculateBlockMetadata() {
-      recalculateBlockMetadataInternal(-2, -1);
-    }
+  QTime accumulatedTime(0, 0, 0);
+  BlockType activeBlockType = BlockType::Commercial;
 
-    void PlaylistListModel::recalculateBlockMetadataInternal(
-        int overridePlayingRow, int mixingOutgoingRow) {
-      if (m_items.isEmpty()) {
-        m_playingRow = -1;
-        m_lastLockedRow = -1;
-        return;
-      }
+  int commercialCount = 0;
+  qint64 commercialDurationMs = 0;
 
-      // Snapshot derived fields so dataChanged is emitted only for changed
-      // rows.
-      struct Derived {
-        qint64 estimatedTimeMs;
-        QString markerText;
-        qint64 totalDurationMs;
-        int itemsCount;
-        PlaylistItemStatus status;
-        BlockType blockType;
-      };
-      QVector<Derived> before;
-      before.reserve(m_items.size());
-      for (const PlaylistItem &it : std::as_const(m_items)) {
-        before.append({it.estimatedTimeMs, it.markerText, it.totalDurationMs,
-                       it.itemsCount, it.status, it.blockType});
-      }
+  int musicCount = 0;
+  qint64 musicDurationMs = 0;
 
-      if (overridePlayingRow >= 0 && overridePlayingRow < m_items.size()) {
-        m_playingRow = overridePlayingRow;
-        for (int i = 0; i < m_items.size(); ++i) {
-          if (i != overridePlayingRow && i != mixingOutgoingRow &&
-              m_items.at(i).status == PlaylistItemStatus::Playing) {
-            m_items[i].playerId = -1;
-          }
-        }
-      } else {
-        m_playingRow = -1;
-        for (int i = 0; i < m_items.size(); ++i) {
-          const PlaylistItem &it = m_items.at(i);
-          if (it.isEntry() && it.status == PlaylistItemStatus::Playing) {
-            m_playingRow = i;
-            break;
-          }
-        }
-      }
+  int currentBlockMarkerIdx = -1;
+  qint64 currentBlockDurationMs = 0;
 
-      QTime accumulatedTime(0, 0, 0);
-      BlockType activeBlockType = BlockType::Commercial;
+  for (int i = 0; i < m_items.size(); ++i) {
+    PlaylistItem &item = m_items[i];
 
-      int commercialCount = 0;
-      qint64 commercialDurationMs = 0;
-
-      int musicCount = 0;
-      qint64 musicDurationMs = 0;
-
-      int currentBlockMarkerIdx = -1;
-      qint64 currentBlockDurationMs = 0;
-
-      for (int i = 0; i < m_items.size(); ++i) {
-        PlaylistItem &item = m_items[i];
-
-        if (item.type == ItemType::BlockMarker) {
-          if (currentBlockMarkerIdx >= 0) {
-            m_items[currentBlockMarkerIdx].totalDurationMs =
-                currentBlockDurationMs;
-          }
-          currentBlockMarkerIdx = i;
-          currentBlockDurationMs = 0;
-
-          QTime parsed =
-              QTime::fromString(item.title.trimmed(), QStringLiteral("hh:mm"));
-          if (parsed.isValid()) {
-            accumulatedTime = parsed;
-          }
-          commercialCount = 0;
-          commercialDurationMs = 0;
-          musicCount = 0;
-          musicDurationMs = 0;
-        } else if (item.type == ItemType::StartMarker) {
-          activeBlockType = item.blockType;
-          if (item.blockType == BlockType::Commercial) {
-            item.markerText = QStringLiteral("BLOCO COMERCIAL");
-            commercialCount = 0;
-            commercialDurationMs = 0;
-          } else {
-            item.markerText.clear();
-            musicCount = 0;
-            musicDurationMs = 0;
-          }
-        } else if (item.type == ItemType::Media) {
-          item.blockType = activeBlockType;
-          const qint64 estSecMs =
-              static_cast<qint64>(accumulatedTime.msecsSinceStartOfDay() /
-                                  1000) *
-              1000;
-          if (item.estimatedTimeMs != estSecMs ||
-              item.estimatedTime.isEmpty()) {
-            item.estimatedTimeMs = estSecMs;
-            item.estimatedTime = QString::asprintf(
-                "%02d:%02d:%02d", accumulatedTime.hour(),
-                accumulatedTime.minute(), accumulatedTime.second());
-          }
-
-          bool nextIsPauseCommand = false;
-          const PlaylistItem *nextEntry = nullptr;
-          for (int j = i + 1; j < m_items.size(); ++j) {
-            if (m_items.at(j).type == ItemType::BlockMarker) {
-              break;
-            }
-            if (m_items.at(j).isEntry()) {
-              nextEntry = &m_items.at(j);
-              nextIsPauseCommand =
-                  (nextEntry->type == ItemType::Command &&
-                   nextEntry->commandType == CommandType::Pause);
-              break;
-            }
-          }
-
-          const qint64 endPtOrDur = (item.endPoint > item.startPoint)
-                                        ? item.endPoint
-                                        : item.durationMs;
-          const qint64 effectiveEnd =
-              (!nextIsPauseCommand && item.mixEnd > item.startPoint)
-                  ? item.mixEnd
-                  : endPtOrDur;
-          qint64 effectiveDuration = effectiveEnd - item.startPoint;
-          if (nextEntry && nextEntry->type == ItemType::Media) {
-            if (nextEntry->mixStart > nextEntry->startPoint) {
-              effectiveDuration -=
-                  (nextEntry->mixStart - nextEntry->startPoint);
-            }
-          }
-          if (effectiveDuration < 0)
-            effectiveDuration = 0;
-
-          accumulatedTime =
-              accumulatedTime.addMSecs(static_cast<int>(effectiveDuration));
-
-          currentBlockDurationMs += effectiveDuration;
-
-          if (activeBlockType == BlockType::Commercial) {
-            commercialCount++;
-            commercialDurationMs += effectiveDuration;
-          } else {
-            musicCount++;
-            musicDurationMs += effectiveDuration;
-          }
-        } else if (item.type == ItemType::Command) {
-          item.blockType = activeBlockType;
-          const qint64 estSecMs =
-              static_cast<qint64>(accumulatedTime.msecsSinceStartOfDay() /
-                                  1000) *
-              1000;
-          if (item.estimatedTimeMs != estSecMs ||
-              item.estimatedTime.isEmpty()) {
-            item.estimatedTimeMs = estSecMs;
-            item.estimatedTime = QString::asprintf(
-                "%02d:%02d:%02d", accumulatedTime.hour(),
-                accumulatedTime.minute(), accumulatedTime.second());
-          }
-          if (activeBlockType == BlockType::Commercial) {
-            commercialCount++;
-          } else {
-            musicCount++;
-          }
-        } else if (item.type == ItemType::EndMarker) {
-          if (item.blockType == BlockType::Commercial) {
-            item.markerText = QStringLiteral("BLOCO COMERCIAL");
-            item.itemsCount = commercialCount;
-            item.totalDurationMs = commercialDurationMs;
-          } else {
-            item.markerText.clear();
-            item.itemsCount = musicCount;
-            item.totalDurationMs = musicDurationMs;
-          }
-        }
-      }
-
+    if (item.type == ItemType::BlockMarker) {
       if (currentBlockMarkerIdx >= 0) {
         m_items[currentBlockMarkerIdx].totalDurationMs = currentBlockDurationMs;
       }
+      currentBlockMarkerIdx = i;
+      currentBlockDurationMs = 0;
 
-      const int playingRow = m_playingRow;
-      m_lastLockedRow = playingRow;
-      bool foundNext = false;
+      if (!item.blockStartTime.isValid()) {
+        item.blockStartTime =
+            QTime::fromString(item.title.trimmed(), QStringLiteral("hh:mm"));
+      }
+      if (item.blockStartTime.isValid()) {
+        accumulatedTime = item.blockStartTime;
+      }
+      commercialCount = 0;
+      commercialDurationMs = 0;
+      musicCount = 0;
+      musicDurationMs = 0;
+    } else if (item.type == ItemType::StartMarker) {
+      activeBlockType = item.blockType;
+      if (item.blockType == BlockType::Commercial) {
+        if (item.markerText.isEmpty()) {
+          item.markerText = QStringLiteral("BLOCO COMERCIAL");
+        }
+        commercialCount = 0;
+        commercialDurationMs = 0;
+      } else {
+        item.markerText.clear();
+        musicCount = 0;
+        musicDurationMs = 0;
+      }
+    } else if (item.type == ItemType::Media) {
+      item.blockType = activeBlockType;
+      const qint64 estSecMs =
+          static_cast<qint64>(accumulatedTime.msecsSinceStartOfDay() / 1000) *
+          1000;
+      if (item.estimatedTimeMs != estSecMs || item.estimatedTime.isEmpty()) {
+        item.estimatedTimeMs = estSecMs;
+        item.estimatedTime = QString::asprintf(
+            "%02d:%02d:%02d", accumulatedTime.hour(), accumulatedTime.minute(),
+            accumulatedTime.second());
+      }
 
-      for (int i = 0; i < m_items.size(); ++i) {
-        PlaylistItem &item = m_items[i];
-        if (!item.isEntry())
-          continue;
+      bool nextIsPauseCommand = false;
+      const PlaylistItem *nextEntry = nullptr;
+      for (int j = i + 1; j < m_items.size(); ++j) {
+        if (m_items.at(j).type == ItemType::BlockMarker) {
+          break;
+        }
+        if (m_items.at(j).isEntry()) {
+          nextEntry = &m_items.at(j);
+          nextIsPauseCommand = (nextEntry->type == ItemType::Command &&
+                                nextEntry->commandType == CommandType::Pause);
+          break;
+        }
+      }
 
-        if (playingRow >= 0) {
-          if (i < playingRow) {
-            if (i == mixingOutgoingRow ||
-                item.status == PlaylistItemStatus::Mixing) {
-              item.status = PlaylistItemStatus::Mixing;
-            } else if (!m_pendingOverlayUuid.isNull() &&
-                       item.uuid == m_pendingOverlayUuid) {
-              item.status = PlaylistItemStatus::Default;
-            } else {
-              item.status = PlaylistItemStatus::Finished;
-            }
-          } else if (i == playingRow) {
-            item.status = PlaylistItemStatus::Playing;
-          } else if (!foundNext) {
-            item.status = PlaylistItemStatus::Next;
-            foundNext = true;
-          } else {
-            item.status = PlaylistItemStatus::Default;
-          }
+      const qint64 endPtOrDur =
+          (item.endPoint > item.startPoint) ? item.endPoint : item.durationMs;
+      const qint64 effectiveEnd =
+          (!nextIsPauseCommand && item.mixEnd > item.startPoint) ? item.mixEnd
+                                                                 : endPtOrDur;
+      qint64 effectiveDuration = effectiveEnd - item.startPoint;
+      if (nextEntry && nextEntry->type == ItemType::Media) {
+        if (nextEntry->mixStart > nextEntry->startPoint) {
+          effectiveDuration -= (nextEntry->mixStart - nextEntry->startPoint);
+        }
+      }
+      if (effectiveDuration < 0)
+        effectiveDuration = 0;
+
+      accumulatedTime =
+          accumulatedTime.addMSecs(static_cast<int>(effectiveDuration));
+
+      currentBlockDurationMs += effectiveDuration;
+
+      if (activeBlockType == BlockType::Commercial) {
+        commercialCount++;
+        commercialDurationMs += effectiveDuration;
+      } else {
+        musicCount++;
+        musicDurationMs += effectiveDuration;
+      }
+    } else if (item.type == ItemType::Command) {
+      item.blockType = activeBlockType;
+      const qint64 estSecMs =
+          static_cast<qint64>(accumulatedTime.msecsSinceStartOfDay() / 1000) *
+          1000;
+      if (item.estimatedTimeMs != estSecMs || item.estimatedTime.isEmpty()) {
+        item.estimatedTimeMs = estSecMs;
+        item.estimatedTime = QString::asprintf(
+            "%02d:%02d:%02d", accumulatedTime.hour(), accumulatedTime.minute(),
+            accumulatedTime.second());
+      }
+      if (activeBlockType == BlockType::Commercial) {
+        commercialCount++;
+      } else {
+        musicCount++;
+      }
+    } else if (item.type == ItemType::EndMarker) {
+      if (item.blockType == BlockType::Commercial) {
+        if (item.markerText.isEmpty()) {
+          item.markerText = QStringLiteral("BLOCO COMERCIAL");
+        }
+        item.itemsCount = commercialCount;
+        item.totalDurationMs = commercialDurationMs;
+      } else {
+        item.markerText.clear();
+        item.itemsCount = musicCount;
+        item.totalDurationMs = musicDurationMs;
+      }
+    }
+  }
+
+  if (currentBlockMarkerIdx >= 0) {
+    m_items[currentBlockMarkerIdx].totalDurationMs = currentBlockDurationMs;
+  }
+
+  const int playingRow = m_playingRow;
+  m_lastLockedRow = playingRow;
+  bool foundNext = false;
+
+  for (int i = 0; i < m_items.size(); ++i) {
+    PlaylistItem &item = m_items[i];
+    if (!item.isEntry())
+      continue;
+
+    if (playingRow >= 0) {
+      if (i < playingRow) {
+        if (i == mixingOutgoingRow ||
+            item.status == PlaylistItemStatus::Mixing) {
+          item.status = PlaylistItemStatus::Mixing;
+        } else if (!m_pendingOverlayUuid.isNull() &&
+                   item.uuid == m_pendingOverlayUuid) {
+          item.status = PlaylistItemStatus::Default;
         } else {
-          if (item.status == PlaylistItemStatus::Finished ||
-              item.status == PlaylistItemStatus::Mixing) {
-            m_lastLockedRow = qMax(m_lastLockedRow, i);
-            continue;
-          }
-          if (!foundNext) {
-            item.status = PlaylistItemStatus::Next;
-            foundNext = true;
-          } else {
-            item.status = PlaylistItemStatus::Default;
-          }
+          item.status = PlaylistItemStatus::Finished;
         }
-
-        if (item.status == PlaylistItemStatus::Playing ||
-            item.status == PlaylistItemStatus::Mixing ||
-            item.status == PlaylistItemStatus::Finished) {
-          m_lastLockedRow = qMax(m_lastLockedRow, i);
-        }
+      } else if (i == playingRow) {
+        item.status = PlaylistItemStatus::Playing;
+      } else if (!foundNext) {
+        item.status = PlaylistItemStatus::Next;
+        foundNext = true;
+      } else {
+        item.status = PlaylistItemStatus::Default;
       }
-
-      // Coalesce changed rows into contiguous dataChanged ranges with exact
-      // roles.
-      int runStart = -1;
-      bool runStatus = false;
-      bool runBlockType = false;
-      bool runTotalDur = false;
-      bool runItemsCount = false;
-      bool runEstTime = false;
-      bool runMarkerText = false;
-
-      for (int i = 0; i <= m_items.size(); ++i) {
-        bool changed = false;
-        bool statusCh = false;
-        bool blockTypeCh = false;
-        bool totalDurCh = false;
-        bool itemsCountCh = false;
-        bool estTimeCh = false;
-        bool markerTextCh = false;
-
-        if (i < m_items.size()) {
-          const PlaylistItem &it = m_items.at(i);
-          const Derived &b = before.at(i);
-          statusCh = (it.status != b.status);
-          blockTypeCh = (it.blockType != b.blockType);
-          totalDurCh = (it.totalDurationMs != b.totalDurationMs);
-          itemsCountCh = (it.itemsCount != b.itemsCount);
-          estTimeCh = (it.estimatedTimeMs != b.estimatedTimeMs);
-          markerTextCh = (it.markerText != b.markerText);
-          changed = statusCh || blockTypeCh || totalDurCh || itemsCountCh ||
-                    estTimeCh || markerTextCh;
-        }
-
-        if (changed) {
-          if (runStart < 0) {
-            runStart = i;
-          }
-          runStatus |= statusCh;
-          runBlockType |= blockTypeCh;
-          runTotalDur |= totalDurCh;
-          runItemsCount |= itemsCountCh;
-          runEstTime |= estTimeCh;
-          runMarkerText |= markerTextCh;
-        } else if (runStart >= 0) {
-          QList<int> roles;
-          roles.reserve(6);
-          if (runStatus)
-            roles.append(StatusRole);
-          if (runBlockType)
-            roles.append(BlockTypeRole);
-          if (runTotalDur)
-            roles.append(TotalDurationRole);
-          if (runItemsCount)
-            roles.append(ItemsCountRole);
-          if (runEstTime)
-            roles.append(EstimatedTimeRole);
-          if (runMarkerText)
-            roles.append(MarkerTextRole);
-
-          emit dataChanged(index(runStart, 0), index(i - 1, 0), roles);
-          runStart = -1;
-          runStatus = runBlockType = runTotalDur = runItemsCount = runEstTime =
-              runMarkerText = false;
-        }
+    } else {
+      if (item.status == PlaylistItemStatus::Finished ||
+          item.status == PlaylistItemStatus::Mixing) {
+        m_lastLockedRow = qMax(m_lastLockedRow, i);
+        continue;
+      }
+      if (!foundNext) {
+        item.status = PlaylistItemStatus::Next;
+        foundNext = true;
+      } else {
+        item.status = PlaylistItemStatus::Default;
       }
     }
 
-    void PlaylistListModel::rebuildUuidMap() {
-      m_uuidRowMap.clear();
-      m_uuidRowMap.reserve(m_items.size());
-      for (int i = 0; i < m_items.size(); ++i) {
-        m_uuidRowMap.insert(m_items.at(i).uuid, i);
-      }
+    if (item.status == PlaylistItemStatus::Playing ||
+        item.status == PlaylistItemStatus::Mixing ||
+        item.status == PlaylistItemStatus::Finished) {
+      m_lastLockedRow = qMax(m_lastLockedRow, i);
+    }
+  }
+
+  if (!emitDataChanged) {
+    return;
+  }
+
+  // Coalesce changed rows into contiguous dataChanged ranges with exact roles.
+  int runStart = -1;
+  bool runStatus = false;
+  bool runBlockType = false;
+  bool runTotalDur = false;
+  bool runItemsCount = false;
+  bool runEstTime = false;
+  bool runMarkerText = false;
+
+  for (int i = 0; i <= m_items.size(); ++i) {
+    bool changed = false;
+    bool statusCh = false;
+    bool blockTypeCh = false;
+    bool totalDurCh = false;
+    bool itemsCountCh = false;
+    bool estTimeCh = false;
+    bool markerTextCh = false;
+
+    if (i < m_items.size()) {
+      const PlaylistItem &it = m_items.at(i);
+      const Derived &b = before.at(i);
+      statusCh = (it.status != b.status);
+      blockTypeCh = (it.blockType != b.blockType);
+      totalDurCh = (it.totalDurationMs != b.totalDurationMs);
+      itemsCountCh = (it.itemsCount != b.itemsCount);
+      estTimeCh = (it.estimatedTimeMs != b.estimatedTimeMs);
+      markerTextCh = ((!it.markerText.isEmpty()) != b.hasMarkerText);
+      changed = statusCh || blockTypeCh || totalDurCh || itemsCountCh ||
+                estTimeCh || markerTextCh;
     }
 
-    void PlaylistListModel::updateUuidMapFrom(int startRow) {
-      for (int i = qMax(0, startRow); i < m_items.size(); ++i) {
-        m_uuidRowMap.insert(m_items.at(i).uuid, i);
+    if (changed) {
+      if (runStart < 0) {
+        runStart = i;
       }
+      runStatus |= statusCh;
+      runBlockType |= blockTypeCh;
+      runTotalDur |= totalDurCh;
+      runItemsCount |= itemsCountCh;
+      runEstTime |= estTimeCh;
+      runMarkerText |= markerTextCh;
+    } else if (runStart >= 0) {
+      QList<int> roles;
+      roles.reserve(6);
+      if (runStatus)
+        roles.append(StatusRole);
+      if (runBlockType)
+        roles.append(BlockTypeRole);
+      if (runTotalDur)
+        roles.append(TotalDurationRole);
+      if (runItemsCount)
+        roles.append(ItemsCountRole);
+      if (runEstTime)
+        roles.append(EstimatedTimeRole);
+      if (runMarkerText)
+        roles.append(MarkerTextRole);
+
+      emit dataChanged(index(runStart, 0), index(i - 1, 0), roles);
+      runStart = -1;
+      runStatus = runBlockType = runTotalDur = runItemsCount = runEstTime =
+          runMarkerText = false;
+    }
+  }
+}
+
+void PlaylistListModel::rebuildUuidMap() {
+  m_uuidRowMap.clear();
+  m_uuidRowMap.reserve(m_items.size());
+  for (int i = 0; i < m_items.size(); ++i) {
+    m_uuidRowMap.insert(m_items.at(i).uuid, i);
+  }
+}
+
+void PlaylistListModel::updateUuidMapFrom(int startRow) {
+  for (int i = qMax(0, startRow); i < m_items.size(); ++i) {
+    m_uuidRowMap.insert(m_items.at(i).uuid, i);
+  }
+}
+
+void PlaylistListModel::enqueueDurationProbe(const QUuid &uuid) {
+  const int row = rowForUuid(uuid);
+  const PlaylistItem *item = itemAt(row);
+  if (!item || item->type != ItemType::Media || item->durationMs > 0 ||
+      item->path.isEmpty()) {
+    return;
+  }
+
+  if (m_durationResolver) {
+    const QString resolvedPath = resolveMediaPath(item->path);
+    const qint64 resolved = m_durationResolver(resolvedPath);
+    if (resolved > 0) {
+      applyProbedDuration(uuid, resolved);
+    }
+    return;
+  }
+
+  const qint64 cachedDuration = m_durationCache.value(item->path, 0);
+  if (cachedDuration > 0) {
+    applyProbedDuration(uuid, cachedDuration);
+    return;
+  }
+
+  if (!m_pendingDurationProbes.contains(uuid) && m_activeProbeUuid != uuid) {
+    m_pendingDurationProbes.append(uuid);
+  }
+  processNextDurationProbe();
+}
+
+void PlaylistListModel::processNextDurationProbe() {
+  if (!m_activeProbeUuid.isNull()) {
+    return;
+  }
+
+  while (!m_pendingDurationProbes.isEmpty()) {
+    const QUuid uuid = m_pendingDurationProbes.takeFirst();
+    const int row = rowForUuid(uuid);
+    if (row < 0) {
+      continue;
     }
 
-    void PlaylistListModel::enqueueDurationProbe(const QUuid &uuid) {
-      const int row = rowForUuid(uuid);
-      const PlaylistItem *item = itemAt(row);
-      if (!item || item->type != ItemType::Media || item->durationMs > 0 ||
-          item->path.isEmpty()) {
-        return;
-      }
+    const PlaylistItem *it = itemAt(row);
+    if (!it || it->type != ItemType::Media || it->durationMs > 0 ||
+        it->path.isEmpty()) {
+      continue;
+    }
 
-      const QString resolvedPath = resolveMediaPath(item->path);
-      if (m_durationResolver) {
-        const qint64 resolved = m_durationResolver(resolvedPath);
-        if (resolved > 0) {
-          applyProbedDuration(uuid, resolved);
-        }
-        return;
-      }
+    qint64 cachedDuration = m_durationCache.value(it->path, 0);
+    if (cachedDuration > 0) {
+      applyProbedDuration(uuid, cachedDuration);
+      continue;
+    }
 
-      qint64 cachedDuration = m_durationCache.value(item->path, 0);
-      if (cachedDuration <= 0 && resolvedPath != item->path) {
-        cachedDuration = m_durationCache.value(resolvedPath, 0);
-      }
+    const QString resolvedPath = resolveMediaPath(it->path);
+    if (resolvedPath != it->path) {
+      cachedDuration = m_durationCache.value(resolvedPath, 0);
       if (cachedDuration > 0) {
         applyProbedDuration(uuid, cachedDuration);
-        return;
+        continue;
       }
-
-      if (!m_pendingDurationProbes.contains(uuid) &&
-          m_activeProbeUuid != uuid) {
-        m_pendingDurationProbes.append(uuid);
-      }
-      processNextDurationProbe();
     }
 
-    void PlaylistListModel::processNextDurationProbe() {
-      if (!m_activeProbeUuid.isNull()) {
-        return;
-      }
+    if (!m_probePlayer) {
+      m_probePlayer = new QMediaPlayer(this);
+      m_probeTimeoutTimer = new QTimer(this);
+      m_probeTimeoutTimer->setSingleShot(true);
 
-      while (!m_pendingDurationProbes.isEmpty()) {
-        const QUuid uuid = m_pendingDurationProbes.takeFirst();
-        const int row = rowForUuid(uuid);
-        if (row < 0) {
-          continue;
-        }
+      connect(m_probePlayer, &QMediaPlayer::durationChanged, this,
+              [this](qint64 duration) {
+                if (!m_activeProbeUuid.isNull() && duration > 0) {
+                  finalizeActiveDurationProbe(duration);
+                }
+              });
 
-        const PlaylistItem *it = itemAt(row);
-        if (!it || it->type != ItemType::Media || it->durationMs > 0 ||
-            it->path.isEmpty()) {
-          continue;
-        }
+      connect(m_probePlayer, &QMediaPlayer::mediaStatusChanged, this,
+              [this](QMediaPlayer::MediaStatus status) {
+                if (m_activeProbeUuid.isNull()) {
+                  return;
+                }
+                if (status == QMediaPlayer::LoadedMedia ||
+                    status == QMediaPlayer::BufferedMedia) {
+                  const qint64 dur = m_probePlayer->duration();
+                  if (dur > 0) {
+                    finalizeActiveDurationProbe(dur);
+                  }
+                } else if (status == QMediaPlayer::InvalidMedia) {
+                  finalizeActiveDurationProbe(0);
+                }
+              });
 
-        const QString resolvedPath = resolveMediaPath(it->path);
-        qint64 cachedDuration = m_durationCache.value(it->path, 0);
-        if (cachedDuration <= 0 && resolvedPath != it->path) {
-          cachedDuration = m_durationCache.value(resolvedPath, 0);
-        }
-        if (cachedDuration > 0) {
-          applyProbedDuration(uuid, cachedDuration);
-          continue;
-        }
-
-        if (!m_probePlayer) {
-          m_probePlayer = new QMediaPlayer(this);
-          m_probeTimeoutTimer = new QTimer(this);
-          m_probeTimeoutTimer->setSingleShot(true);
-
-          connect(m_probePlayer, &QMediaPlayer::durationChanged, this,
-                  [this](qint64 duration) {
-                    if (!m_activeProbeUuid.isNull() && duration > 0) {
-                      finalizeActiveDurationProbe(duration);
-                    }
-                  });
-
-          connect(m_probePlayer, &QMediaPlayer::mediaStatusChanged, this,
-                  [this](QMediaPlayer::MediaStatus status) {
-                    if (m_activeProbeUuid.isNull()) {
-                      return;
-                    }
-                    if (status == QMediaPlayer::LoadedMedia ||
-                        status == QMediaPlayer::BufferedMedia) {
-                      const qint64 dur = m_probePlayer->duration();
-                      if (dur > 0) {
-                        finalizeActiveDurationProbe(dur);
-                      }
-                    } else if (status == QMediaPlayer::InvalidMedia) {
-                      finalizeActiveDurationProbe(0);
-                    }
-                  });
-
-          connect(
-              m_probePlayer, &QMediaPlayer::errorOccurred, this,
+      connect(m_probePlayer, &QMediaPlayer::errorOccurred, this,
               [this](QMediaPlayer::Error error, const QString &errorString) {
                 Q_UNUSED(error);
                 Q_UNUSED(errorString);
@@ -1181,280 +1198,309 @@ void PlaylistListModel::updateItemMixMetadata(
                 }
               });
 
-          connect(m_probeTimeoutTimer, &QTimer::timeout, this, [this]() {
-            if (!m_activeProbeUuid.isNull()) {
-              finalizeActiveDurationProbe(0);
-            }
-          });
+      connect(m_probeTimeoutTimer, &QTimer::timeout, this, [this]() {
+        if (!m_activeProbeUuid.isNull()) {
+          finalizeActiveDurationProbe(0);
         }
-
-        const QUrl targetUrl = QUrl::fromLocalFile(resolvedPath);
-        if (m_probePlayer->source() == targetUrl) {
-          // Qt6 QMediaPlayer::setSource(sameUrl) is a no-op; reset source
-          // first.
-          m_probePlayer->setSource(QUrl());
-        }
-
-        m_activeProbeUuid = uuid;
-        m_probeTimeoutTimer->start(5000);
-        m_probePlayer->setSource(targetUrl);
-        return;
-      }
-
-      if (m_probePlayer && !m_probePlayer->source().isEmpty()) {
-        m_probePlayer->setSource(QUrl());
-      }
+      });
     }
 
-    void PlaylistListModel::finalizeActiveDurationProbe(qint64 durationMs) {
-      if (m_activeProbeUuid.isNull()) {
-        return;
-      }
-
-      const QUuid finishedUuid = m_activeProbeUuid;
-      m_activeProbeUuid = QUuid();
-      if (m_probeTimeoutTimer) {
-        m_probeTimeoutTimer->stop();
-      }
-
-      if (durationMs > 0) {
-        applyProbedDuration(finishedUuid, durationMs);
-      }
-
-      QMetaObject::invokeMethod(this,
-                                &PlaylistListModel::processNextDurationProbe,
-                                Qt::QueuedConnection);
+    const QUrl targetUrl = QUrl::fromLocalFile(resolvedPath);
+    if (m_probePlayer->source() == targetUrl) {
+      // Qt6 QMediaPlayer::setSource(sameUrl) is a no-op; reset source first.
+      m_probePlayer->setSource(QUrl());
     }
 
-    void PlaylistListModel::cancelAllDurationProbes() {
-      m_pendingDurationProbes.clear();
-      m_activeProbeUuid = QUuid();
-      if (m_probeTimeoutTimer) {
-        m_probeTimeoutTimer->stop();
+    m_activeProbeUuid = uuid;
+    m_probeTimeoutTimer->start(5000);
+    m_probePlayer->setSource(targetUrl);
+    return;
+  }
+
+  if (m_probePlayer && !m_probePlayer->source().isEmpty()) {
+    m_probePlayer->setSource(QUrl());
+  }
+}
+
+void PlaylistListModel::finalizeActiveDurationProbe(qint64 durationMs) {
+  if (m_activeProbeUuid.isNull()) {
+    return;
+  }
+
+  const QUuid finishedUuid = m_activeProbeUuid;
+  m_activeProbeUuid = QUuid();
+  if (m_probeTimeoutTimer) {
+    m_probeTimeoutTimer->stop();
+  }
+
+  if (durationMs > 0) {
+    applyProbedDuration(finishedUuid, durationMs);
+  }
+
+  QMetaObject::invokeMethod(this, &PlaylistListModel::processNextDurationProbe,
+                            Qt::QueuedConnection);
+}
+
+void PlaylistListModel::cancelAllDurationProbes() {
+  m_pendingDurationProbes.clear();
+  m_activeProbeUuid = QUuid();
+  if (m_probeTimeoutTimer) {
+    m_probeTimeoutTimer->stop();
+  }
+  if (m_probePlayer) {
+    m_probePlayer->setSource(QUrl());
+  }
+}
+
+void PlaylistListModel::applyProbedDuration(const QUuid &uuid,
+                                            qint64 durationMs) {
+  const int row = rowForUuid(uuid);
+  const PlaylistItem *item = itemAt(row);
+  if (item && item->type == ItemType::Media && item->durationMs <= 0 &&
+      durationMs > 0) {
+    if (!item->path.isEmpty()) {
+      cacheDuration(item->path, durationMs);
+    }
+    const qint64 endPt = (item->endPoint > 0 && item->endPoint <= durationMs)
+                             ? item->endPoint
+                             : durationMs;
+    const qint64 startPt = qBound<qint64>(0, item->startPoint, endPt);
+    const qint64 mixSt = qBound<qint64>(startPt, item->mixStart, endPt);
+    const qint64 mixEd =
+        (item->mixEnd > startPt && item->mixEnd <= endPt) ? item->mixEnd
+                                                          : endPt;
+    const qint64 fadeInEnd =
+        qBound<qint64>(startPt, item->fadeInEndPoint, endPt);
+    const qint64 fadeOutStart =
+        (item->fadeOutStartPoint > 0)
+            ? qBound<qint64>(startPt, item->fadeOutStartPoint, endPt)
+            : endPt;
+
+    updateItemAudioMetadata(row, durationMs, startPt, endPt, mixSt, mixEd,
+                            fadeInEnd, fadeOutStart);
+    emit itemDurationLoaded(row, uuid, durationMs);
+  }
+}
+
+QUuid PlaylistListModel::blockUuidForRow(int row) const {
+  const int markerRow = blockMarkerRowForRow(row);
+  if (markerRow < 0 || markerRow >= m_items.size()) {
+    return QUuid();
+  }
+  return m_items.at(markerRow).uuid;
+}
+
+void PlaylistListModel::markBlockLocallyModified(int row) {
+  const int markerRow = blockMarkerRowForRow(row);
+  if (markerRow >= 0 && markerRow < m_items.size()) {
+    m_items[markerRow].isLocallyModified = true;
+  }
+}
+
+void PlaylistListModel::emitBlocksModified(const QVector<QUuid> &blockIds) {
+  if (m_suppressBlockModifiedSignals || blockIds.isEmpty()) {
+    return;
+  }
+  emit blocksModified(blockIds);
+}
+
+void PlaylistListModel::appendScheduleBlockInternal(
+    const ScheduleBlock &block, QList<QUuid> &mediaToProbe) {
+  const QUuid blockId = block.id.isNull() ? QUuid::createUuid() : block.id;
+
+  PlaylistItem marker;
+  marker.uuid = blockId;
+  marker.type = ItemType::BlockMarker;
+  marker.blockType = BlockType::Commercial;
+  marker.mediaType = MediaType::Other;
+  marker.title = block.time;
+  marker.blockTitle = block.title;
+  marker.blockDate = block.date;
+  marker.blockStartTime =
+      QTime::fromString(block.time.trimmed(), QStringLiteral("hh:mm"));
+  marker.origin = block.origin;
+  marker.serverId = block.serverBlockId;
+  marker.isLocallyModified = block.isLocallyModified;
+  m_items.append(std::move(marker));
+
+  auto appendSection = [&](BlockType sectionType,
+                           const QVector<BlockInsertionRecord> &records) {
+    PlaylistItem startMarker;
+    startMarker.uuid = QUuid::createUuid();
+    startMarker.type = ItemType::StartMarker;
+    startMarker.blockType = sectionType;
+    startMarker.mediaType = MediaType::Other;
+    if (sectionType == BlockType::Commercial) {
+      startMarker.markerText = QStringLiteral("BLOCO COMERCIAL");
+    }
+    m_items.append(std::move(startMarker));
+
+    for (const BlockInsertionRecord &rec : records) {
+      if (rec.isRemoved) {
+        continue;
       }
-      if (m_probePlayer) {
-        m_probePlayer->setSource(QUrl());
+      PlaylistItem entry = rec.toPlaylistItem(block.date);
+      if (entry.type == ItemType::Media && entry.durationMs <= 0 &&
+          !entry.path.isEmpty()) {
+        mediaToProbe.append(entry.uuid);
       }
+      m_items.append(std::move(entry));
     }
 
-    void PlaylistListModel::applyProbedDuration(const QUuid &uuid,
-                                                qint64 durationMs) {
-      const int row = rowForUuid(uuid);
-      const PlaylistItem *item = itemAt(row);
-      if (item && item->type == ItemType::Media && item->durationMs <= 0 &&
-          durationMs > 0) {
-        if (!item->path.isEmpty()) {
-          cacheDuration(item->path, durationMs);
-        }
-        const qint64 endPt =
-            (item->endPoint > 0 && item->endPoint <= durationMs)
-                ? item->endPoint
-                : durationMs;
-        const qint64 startPt = qBound<qint64>(0, item->startPoint, endPt);
-        const qint64 mixSt = qBound<qint64>(startPt, item->mixStart, endPt);
-        const qint64 mixEd = (item->mixEnd > startPt && item->mixEnd <= endPt)
-                                 ? item->mixEnd
-                                 : endPt;
-        const qint64 fadeInEnd =
-            qBound<qint64>(startPt, item->fadeInEndPoint, endPt);
-        const qint64 fadeOutStart =
-            (item->fadeOutStartPoint > 0)
-                ? qBound<qint64>(startPt, item->fadeOutStartPoint, endPt)
-                : endPt;
+    PlaylistItem endMarker;
+    endMarker.uuid = QUuid::createUuid();
+    endMarker.type = ItemType::EndMarker;
+    endMarker.blockType = sectionType;
+    endMarker.mediaType = MediaType::Other;
+    if (sectionType == BlockType::Commercial) {
+      endMarker.markerText = QStringLiteral("BLOCO COMERCIAL");
+    }
+    m_items.append(std::move(endMarker));
+  };
 
-        updateItemAudioMetadata(row, durationMs, startPt, endPt, mixSt, mixEd,
-                                fadeInEnd, fadeOutStart);
-        emit itemDurationLoaded(row, uuid, durationMs);
+  appendSection(BlockType::Commercial, block.commercialItems);
+  appendSection(BlockType::Music, block.musicItems);
+}
+
+void PlaylistListModel::loadBlocks(const QVector<ScheduleBlock> &blocks) {
+  m_suppressBlockModifiedSignals = true;
+  cancelAllDurationProbes();
+
+  int totalRows = 0;
+  for (const ScheduleBlock &block : blocks) {
+    totalRows += 5;
+    for (const BlockInsertionRecord &rec : block.commercialItems) {
+      if (!rec.isRemoved) {
+        ++totalRows;
       }
     }
-
-    QUuid PlaylistListModel::blockUuidForRow(int row) const {
-      const int markerRow = blockMarkerRowForRow(row);
-      if (markerRow < 0 || markerRow >= m_items.size()) {
-        return QUuid();
-      }
-      return m_items.at(markerRow).uuid;
-    }
-
-    void PlaylistListModel::emitBlocksModified(const QVector<QUuid> &blockIds) {
-      if (m_suppressBlockModifiedSignals || blockIds.isEmpty()) {
-        return;
-      }
-      emit blocksModified(blockIds);
-    }
-
-    void PlaylistListModel::appendScheduleBlockInternal(
-        const ScheduleBlock &block, QList<QUuid> &mediaToProbe) {
-      const QUuid blockId = block.id.isNull() ? QUuid::createUuid() : block.id;
-
-      PlaylistItem marker;
-      marker.uuid = blockId;
-      marker.type = ItemType::BlockMarker;
-      marker.blockType = BlockType::Commercial;
-      marker.mediaType = MediaType::Other;
-      marker.title = block.time;
-      marker.blockTitle = block.title;
-      marker.blockDate = block.date;
-      marker.origin = block.origin;
-      marker.serverId = block.serverBlockId;
-      marker.isLocallyModified = block.isLocallyModified;
-      m_items.append(std::move(marker));
-
-      auto appendSection = [&](BlockType sectionType,
-                               const QVector<BlockInsertionRecord> &records) {
-        PlaylistItem startMarker;
-        startMarker.uuid = QUuid::createUuid();
-        startMarker.type = ItemType::StartMarker;
-        startMarker.blockType = sectionType;
-        startMarker.mediaType = MediaType::Other;
-        m_items.append(std::move(startMarker));
-
-        for (const BlockInsertionRecord &rec : records) {
-          if (rec.isRemoved) {
-            continue;
-          }
-          PlaylistItem entry = rec.toPlaylistItem(block.date);
-          if (entry.type == ItemType::Media && entry.durationMs <= 0 &&
-              !entry.path.isEmpty()) {
-            mediaToProbe.append(entry.uuid);
-          }
-          m_items.append(std::move(entry));
-        }
-
-        PlaylistItem endMarker;
-        endMarker.uuid = QUuid::createUuid();
-        endMarker.type = ItemType::EndMarker;
-        endMarker.blockType = sectionType;
-        endMarker.mediaType = MediaType::Other;
-        m_items.append(std::move(endMarker));
-      };
-
-      appendSection(BlockType::Commercial, block.commercialItems);
-      appendSection(BlockType::Music, block.musicItems);
-    }
-
-    void PlaylistListModel::loadBlocks(const QVector<ScheduleBlock> &blocks) {
-      m_suppressBlockModifiedSignals = true;
-      cancelAllDurationProbes();
-
-      QList<QUuid> mediaToProbe;
-      beginResetModel();
-      m_items.clear();
-      m_uuidRowMap.clear();
-      m_playingRow = -1;
-      m_lastLockedRow = -1;
-      m_pendingOverlayUuid = QUuid();
-
-      for (const ScheduleBlock &block : blocks) {
-        appendScheduleBlockInternal(block, mediaToProbe);
-      }
-      rebuildUuidMap();
-      endResetModel();
-
-      recalculateBlockMetadata();
-      m_suppressBlockModifiedSignals = false;
-
-      for (const QUuid &uuid : std::as_const(mediaToProbe)) {
-        enqueueDurationProbe(uuid);
+    for (const BlockInsertionRecord &rec : block.musicItems) {
+      if (!rec.isRemoved) {
+        ++totalRows;
       }
     }
+  }
 
-    void PlaylistListModel::appendBlocks(const QVector<ScheduleBlock> &blocks) {
-      if (blocks.isEmpty()) {
-        return;
-      }
+  QList<QUuid> mediaToProbe;
+  beginResetModel();
+  m_items.clear();
+  m_items.reserve(totalRows);
+  m_uuidRowMap.clear();
+  m_playingRow = -1;
+  m_lastLockedRow = -1;
+  m_pendingOverlayUuid = QUuid();
 
-      m_suppressBlockModifiedSignals = true;
-      QList<QUuid> mediaToProbe;
-      const int startRow = m_items.size();
+  for (const ScheduleBlock &block : blocks) {
+    appendScheduleBlockInternal(block, mediaToProbe);
+  }
+  rebuildUuidMap();
+  recalculateBlockMetadataInternal(-2, -1, false);
+  endResetModel();
 
-      int totalNewRows = 0;
-      for (const ScheduleBlock &block : blocks) {
-        totalNewRows += 5; // BlockMarker + 2*StartMarker + 2*EndMarker
-        for (const BlockInsertionRecord &rec : block.commercialItems) {
-          if (!rec.isRemoved) {
-            ++totalNewRows;
-          }
-        }
-        for (const BlockInsertionRecord &rec : block.musicItems) {
-          if (!rec.isRemoved) {
-            ++totalNewRows;
-          }
-        }
-      }
+  m_suppressBlockModifiedSignals = false;
 
-      beginInsertRows(QModelIndex(), startRow, startRow + totalNewRows - 1);
-      for (const ScheduleBlock &block : blocks) {
-        appendScheduleBlockInternal(block, mediaToProbe);
-      }
-      updateUuidMapFrom(startRow);
-      endInsertRows();
+  for (const QUuid &uuid : std::as_const(mediaToProbe)) {
+    enqueueDurationProbe(uuid);
+  }
+}
 
-      recalculateBlockMetadata();
-      m_suppressBlockModifiedSignals = false;
+void PlaylistListModel::appendBlocks(const QVector<ScheduleBlock> &blocks) {
+  if (blocks.isEmpty()) {
+    return;
+  }
 
-      for (const QUuid &uuid : std::as_const(mediaToProbe)) {
-        enqueueDurationProbe(uuid);
+  m_suppressBlockModifiedSignals = true;
+  QList<QUuid> mediaToProbe;
+  const int startRow = m_items.size();
+
+  int totalNewRows = 0;
+  for (const ScheduleBlock &block : blocks) {
+    totalNewRows += 5; // BlockMarker + 2*StartMarker + 2*EndMarker
+    for (const BlockInsertionRecord &rec : block.commercialItems) {
+      if (!rec.isRemoved) {
+        ++totalNewRows;
       }
     }
-
-    std::optional<ScheduleBlock> PlaylistListModel::extractBlockAtMarkerRow(
-        int blockMarkerRow) const {
-      if (blockMarkerRow < 0 || blockMarkerRow >= m_items.size()) {
-        return std::nullopt;
+    for (const BlockInsertionRecord &rec : block.musicItems) {
+      if (!rec.isRemoved) {
+        ++totalNewRows;
       }
-      const PlaylistItem &marker = m_items.at(blockMarkerRow);
-      if (marker.type != ItemType::BlockMarker) {
-        return std::nullopt;
-      }
-
-      ScheduleBlock block;
-      block.id = marker.uuid;
-      block.date = marker.blockDate;
-      block.time = marker.title;
-      block.title = marker.blockTitle;
-      block.origin = marker.origin;
-      block.serverBlockId = marker.serverId;
-      block.isLocallyModified = marker.isLocallyModified;
-
-      BlockType activeSection = BlockType::Commercial;
-      int commPos = 0;
-      int musicPos = 0;
-
-      for (int i = blockMarkerRow + 1; i < m_items.size(); ++i) {
-        const PlaylistItem &it = m_items.at(i);
-        if (it.type == ItemType::BlockMarker) {
-          break;
-        }
-        if (it.type == ItemType::StartMarker) {
-          activeSection = it.blockType;
-          continue;
-        }
-        if (it.type == ItemType::EndMarker) {
-          continue;
-        }
-        if (it.isEntry()) {
-          if (activeSection == BlockType::Commercial) {
-            block.commercialItems.append(BlockInsertionRecord::fromPlaylistItem(
-                it, BlockType::Commercial, commPos++));
-          } else {
-            block.musicItems.append(BlockInsertionRecord::fromPlaylistItem(
-                it, BlockType::Music, musicPos++));
-          }
-        }
-      }
-
-      return block;
     }
+  }
 
-    QVector<ScheduleBlock> PlaylistListModel::extractAllBlocks() const {
-      QVector<ScheduleBlock> result;
-      for (int i = 0; i < m_items.size(); ++i) {
-        if (m_items.at(i).type == ItemType::BlockMarker) {
-          if (auto blk = extractBlockAtMarkerRow(i)) {
-            result.append(std::move(*blk));
-          }
-        }
-      }
-      return result;
+  m_items.reserve(startRow + totalNewRows);
+  beginInsertRows(QModelIndex(), startRow, startRow + totalNewRows - 1);
+  for (const ScheduleBlock &block : blocks) {
+    appendScheduleBlockInternal(block, mediaToProbe);
+  }
+  updateUuidMapFrom(startRow);
+  recalculateBlockMetadataInternal(-2, -1, false);
+  endInsertRows();
+
+  m_suppressBlockModifiedSignals = false;
+
+  for (const QUuid &uuid : std::as_const(mediaToProbe)) {
+    enqueueDurationProbe(uuid);
+  }
+}
+
+std::optional<ScheduleBlock>
+PlaylistListModel::extractBlockAtMarkerRow(int blockMarkerRow) const {
+  if (blockMarkerRow < 0 || blockMarkerRow >= m_items.size()) {
+    return std::nullopt;
+  }
+  const PlaylistItem &marker = m_items.at(blockMarkerRow);
+  if (marker.type != ItemType::BlockMarker) {
+    return std::nullopt;
+  }
+
+  ScheduleBlock block;
+  block.id = marker.uuid;
+  block.date = marker.blockDate;
+  block.time = marker.title;
+  block.title = marker.blockTitle;
+  block.origin = marker.origin;
+  block.serverBlockId = marker.serverId;
+  block.isLocallyModified = marker.isLocallyModified;
+
+  BlockType activeSection = BlockType::Commercial;
+  int commPos = 0;
+  int musicPos = 0;
+
+  for (int i = blockMarkerRow + 1; i < m_items.size(); ++i) {
+    const PlaylistItem &it = m_items.at(i);
+    if (it.type == ItemType::BlockMarker) {
+      break;
     }
+    if (it.type == ItemType::StartMarker) {
+      activeSection = it.blockType;
+      continue;
+    }
+    if (it.type == ItemType::EndMarker) {
+      continue;
+    }
+    if (it.isEntry()) {
+      if (activeSection == BlockType::Commercial) {
+        block.commercialItems.append(BlockInsertionRecord::fromPlaylistItem(
+            it, BlockType::Commercial, commPos++));
+      } else {
+        block.musicItems.append(
+            BlockInsertionRecord::fromPlaylistItem(it, BlockType::Music, musicPos++));
+      }
+    }
+  }
+
+  return block;
+}
+
+QVector<ScheduleBlock> PlaylistListModel::extractAllBlocks() const {
+  QVector<ScheduleBlock> result;
+  for (int i = 0; i < m_items.size(); ++i) {
+    if (m_items.at(i).type == ItemType::BlockMarker) {
+      if (auto blk = extractBlockAtMarkerRow(i)) {
+        result.append(std::move(*blk));
+      }
+    }
+  }
+  return result;
+}

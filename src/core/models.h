@@ -4,6 +4,7 @@
 #include <QDate>
 #include <QList>
 #include <QString>
+#include <QTime>
 #include <QUuid>
 
 enum class PlaylistStatus {
@@ -223,6 +224,7 @@ struct PlaylistItem {
   QString markerText;
 
   QDate blockDate;
+  QTime blockStartTime;
   ItemOrigin origin = ItemOrigin::Manual;
   QString serverId;
   QString author;

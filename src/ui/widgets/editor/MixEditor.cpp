@@ -261,8 +261,8 @@ bool MixEditor::saveToPlaylist() {
       m_metadata.volumeUpEndPoint, m_metadata.volumeDownStartPoint,
       m_metadata.volumeDownEndPoint, true);
 
-      emit savedLocally(m_itemUuid, m_metadata);
-      return true;
+  emit savedLocally(m_itemUuid, m_metadata);
+  return true;
 }
 
 void MixEditor::setAudioOutputDevice(const QAudioDevice &device) {
