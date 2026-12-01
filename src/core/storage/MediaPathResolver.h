@@ -35,13 +35,16 @@ public:
                               const QString &preferredFolderId = QString());
 
   static QString normalizePath(const QString &path);
+  static QString networkRootKey(const QString &normalizedPath);
   static bool pathsEqual(const QString &a, const QString &b);
   static QStringList collectCandidateDirs(const QString &primaryPath,
                                           const QStringList &mirrorPaths);
 
   static FolderDirectoryResolution
   resolveFolderDirectory(const QString &primaryPath,
-                         const QStringList &mirrorPaths);
+                         const QStringList &mirrorPaths,
+                         const QString &preferredActivePath = QString(),
+                         bool preferActivePath = false);
   static FolderDirectoryResolution
   resolveFolderDirectory(const FolderItem &folder);
 
