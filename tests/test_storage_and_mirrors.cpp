@@ -172,6 +172,9 @@ private slots:
   void testFolderListModelResolutionRolesAndTooltips();
   void testCatalogScannerLocalAndGlobalMirrorCascade();
   void testMediaPathResolverAndPlaybackMixEditorFallback();
+  void testLongestPrefixUriAndPreferActivePath();
+  void testAsyncFolderListModelAndNormalizedIndexForPath();
+  void testPlaylistDurationCacheStoresResolvedPath();
 };
 
 void TestStorageAndMirrors::initTestCase() {
@@ -645,6 +648,160 @@ void TestStorageAndMirrors::
   QCOMPARE(labelFileName->toolTip(),
            MediaPathResolver::normalizePath(mirrorSubFile));
   QTRY_VERIFY_WITH_TIMEOUT(editor.currentMetadata().duration == 500, 10000);
+}
+
+void TestStorageAndMirrors::testLongestPrefixUriAndPreferActivePath() {
+  QTemporaryDir tempDir;
+  QVERIFY(tempDir.isValid());
+
+  const QString parentDir = tempDir.filePath(QStringLiteral("acervo"));
+  const QString childDir =
+      tempDir.filePath(QStringLiteral("acervo/comerciais"));
+  const QString mirrorDir = tempDir.filePath(QStringLiteral("espelho_com"));
+  QVERIFY(QDir().mkpath(parentDir));
+  QVERIFY(QDir().mkpath(childDir));
+  QVERIFY(QDir().mkpath(mirrorDir));
+
+  FolderItem parentFolder;
+  parentFolder.id = QStringLiteral("root");
+  parentFolder.title = QStringLiteral("Root");
+  parentFolder.path = parentDir;
+  parentFolder.type = MediaType::Music;
+
+  FolderItem childFolder;
+  childFolder.id = QStringLiteral("spots");
+  childFolder.title = QStringLiteral("Spots");
+  childFolder.path = childDir;
+  childFolder.mirrorPaths = {mirrorDir};
+  childFolder.type = MediaType::Commercial;
+
+  // Parent is listed before child; longest prefix must win -> catalog://spots/...
+  const QVector<FolderItem> folders = {parentFolder, childFolder};
+  const QString nestedFile = childDir + QStringLiteral("/promo/spot.mp3");
+  QCOMPARE(MediaPathResolver::toCatalogUri(nestedFile, folders),
+           QStringLiteral("catalog://spots/promo/spot.mp3"));
+
+  // preferActivePath=true prioritizes activePath (mirror) over primary
+  const FolderDirectoryResolution preferRes =
+      MediaPathResolver::resolveFolderDirectory(parentDir, {mirrorDir},
+                                                mirrorDir, true);
+  QVERIFY(preferRes.found);
+  QVERIFY(preferRes.usedMirror);
+  QCOMPARE(preferRes.matchedMirrorIndex, 0);
+  QCOMPARE(preferRes.resolvedDir, MediaPathResolver::normalizePath(mirrorDir));
+}
+
+void TestStorageAndMirrors::
+    testAsyncFolderListModelAndNormalizedIndexForPath() {
+  QTemporaryDir tempDir;
+  QVERIFY(tempDir.isValid());
+
+  const QString primaryOk = tempDir.filePath(QStringLiteral("primary_ok"));
+  const QString primaryMissing =
+      tempDir.filePath(QStringLiteral("primary_missing"));
+  const QString mirrorOk = tempDir.filePath(QStringLiteral("mirror_ok"));
+  QVERIFY(QDir().mkpath(primaryOk));
+  QVERIFY(QDir().mkpath(mirrorOk));
+
+  const QByteArray json =
+      QStringLiteral(R"({
+    "version": 1,
+    "folders": [
+      {
+        "id": "f-primary",
+        "title": "Primary",
+        "path": "%1",
+        "type": "music"
+      },
+      {
+        "id": "f-mirror",
+        "title": "Mirror",
+        "path": "%2",
+        "mirrorPath": "%3",
+        "type": "jingle"
+      }
+    ]
+  })")
+          .arg(primaryOk, primaryMissing, mirrorOk)
+          .toUtf8();
+  QVERIFY(writeFile(AppPaths::catalogFilePath(tempDir.path()), json));
+
+  FolderListModel model;
+  QSignalSpy resolvedSpy(&model, &FolderListModel::folderStatusesResolved);
+  model.loadFromDatabase(tempDir.path(), true);
+
+  QTRY_COMPARE_WITH_TIMEOUT(resolvedSpy.count(), 1, 5000);
+
+  const QModelIndex primaryIdx = model.indexForId(QStringLiteral("f-primary"));
+  const QModelIndex mirrorIdx = model.indexForId(QStringLiteral("f-mirror"));
+  QVERIFY(primaryIdx.isValid() && mirrorIdx.isValid());
+
+  QCOMPARE(primaryIdx.data(FolderActivePathRole).toString(),
+           MediaPathResolver::normalizePath(primaryOk));
+  QCOMPARE(primaryIdx.data(FolderUsingMirrorRole).toBool(), false);
+  QCOMPARE(primaryIdx.data(FolderAccessibleRole).toBool(), true);
+
+  QCOMPARE(mirrorIdx.data(FolderActivePathRole).toString(),
+           MediaPathResolver::normalizePath(mirrorOk));
+  QCOMPARE(mirrorIdx.data(FolderUsingMirrorRole).toBool(), true);
+  QCOMPARE(mirrorIdx.data(FolderAccessibleRole).toBool(), true);
+
+  // indexForPath normalizes native separators and trailing slash
+  QString unnormalized = QDir::toNativeSeparators(primaryOk) + QDir::separator();
+  QCOMPARE(model.indexForPath(unnormalized), primaryIdx);
+  QCOMPARE(model.indexForPath(mirrorOk + QStringLiteral("/")), mirrorIdx);
+}
+
+void TestStorageAndMirrors::testPlaylistDurationCacheStoresResolvedPath() {
+  QTemporaryDir tempDir;
+  QVERIFY(tempDir.isValid());
+
+  const QString audioFile = tempDir.filePath(QStringLiteral("track.wav"));
+  QVERIFY(writeSilentWav(audioFile, 400));
+
+  const QString uri = QStringLiteral("catalog://music/track.wav");
+  int probeCalls = 0;
+  PlaylistListModel model;
+  model.setMediaPathResolver([&](const QString &path) {
+    return (path == uri) ? audioFile : path;
+  });
+  model.setDurationResolver([&](const QString &resolved) {
+    ++probeCalls;
+    Q_UNUSED(resolved);
+    return qint64(12345);
+  });
+
+  PlaylistItem bm;
+  bm.uuid = QUuid::createUuid();
+  bm.type = ItemType::BlockMarker;
+  bm.blockType = BlockType::Music;
+  bm.title = QStringLiteral("10:00");
+  model.addItem(bm);
+
+  PlaylistItem sm;
+  sm.uuid = QUuid::createUuid();
+  sm.type = ItemType::StartMarker;
+  sm.blockType = BlockType::Music;
+  model.addItem(sm);
+
+  PlaylistItem em;
+  em.uuid = QUuid::createUuid();
+  em.type = ItemType::EndMarker;
+  em.blockType = BlockType::Music;
+  model.addItem(em);
+
+  // 1st insertion via catalog:// URI probes once and caches both URI & physical path
+  QVERIFY(model.insertCatalogItem(2, QStringLiteral("Track URI"), uri,
+                                  MediaType::Music, 0));
+  QCOMPARE(probeCalls, 1);
+  QCOMPARE(model.itemAt(2)->durationMs, qint64(12345));
+
+  // Verify cache hit on physical path directly without invoking durationResolver
+  // (when durationResolver is cleared, probe falls back to cache lookup first)
+  model.setDurationResolver(nullptr);
+  QVERIFY(model.insertCatalogItem(3, QStringLiteral("Track Physical"),
+                                  audioFile, MediaType::Music, 0));
+  QCOMPARE(model.itemAt(3)->durationMs, qint64(12345));
 }
 
 QTEST_MAIN(TestStorageAndMirrors)
