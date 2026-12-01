@@ -1,7 +1,3 @@
-# Release v0.0.3
-
-Comparação com `v0.0.2-dev`: **80 commits** (**132 arquivos alterados**, `+23.744` / `-3.809` linhas).
-
 ## Resumo das alterações
 
 ### Arquitetura e Interface
