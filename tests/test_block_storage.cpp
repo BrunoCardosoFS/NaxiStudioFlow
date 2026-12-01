@@ -2,6 +2,7 @@
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -53,6 +54,10 @@ private slots:
   void loadDayFromTimeSelectsOngoingBlock();
   void playlistBlockSyncPersistsAllMutationsInRealTime();
   void catalogUriParsingResolutionAndDragDrop();
+  void debouncedPersistenceCoalescesRapidMutations();
+  void blockLocallyModifiedFlagPersistsOnUserMutations();
+  void sqliteQueryPlansAvoidTempBTreeAndFilterByTime();
+  void catalogUriMirrorActivePathAndScaleBenchmark();
 };
 
 void TestBlockStorage::bootstrapCreatesHalfHourDefaultTemplateWithoutOverwrite() {
@@ -537,6 +542,223 @@ void TestBlockStorage::catalogUriParsingResolutionAndDragDrop() {
   QCOMPARE(inserted->origin, ItemOrigin::Manual);
 
   delete mime;
+}
+
+void TestBlockStorage::debouncedPersistenceCoalescesRapidMutations() {
+  QTemporaryDir tempDir;
+  QVERIFY(tempDir.isValid());
+  QVERIFY(DataBootstrap::initialize(tempDir.path()).ok);
+
+  const QDate date(2026, 11, 30);
+  // Pre-seed a template with 2 media items without durations so load triggers
+  // synchronous duration resolution via cache/resolver.
+  const QByteArray tplJson = R"({
+    "version": 1,
+    "blocks": [
+      {
+        "time": "14:00",
+        "title": "Tarde",
+        "commercial": [],
+        "music": [
+          {"type":"media","mediaType":"music","title":"Cached1.mp3","path":"catalog://dance/Cached1.mp3"},
+          {"type":"media","mediaType":"music","title":"Cached2.mp3","path":"catalog://dance/Cached2.mp3"}
+        ]
+      }
+    ]
+  })";
+  QVERIFY(writeTextFile(AppPaths::defaultBlockTemplatePath(tempDir.path()),
+                        tplJson));
+
+  {
+    BlockRepository repo(tempDir.path());
+    PlaylistListModel model;
+    model.setDurationResolver([](const QString &) { return qint64(123000); });
+    PlaylistBlockSync sync(&model, &repo);
+    sync.setDebounceMs(50);
+
+    QVERIFY(sync.loadFullDay(date));
+    // Synchronous duration probes during loadFullDay must schedule flush instead
+    // of stranding dirty block IDs.
+    QVERIFY(sync.hasPendingDirtyBlocks());
+    QTRY_VERIFY_WITH_TIMEOUT(!sync.hasPendingDirtyBlocks(), 1000);
+
+    // Burst of mutations should coalesce via debounce without calling flush()
+    // Row 4 = Cached1.mp3, Row 5 = Cached2.mp3, Row 6 = EndMarker(Music)
+    QVERIFY(model.insertCatalogItem(6, QStringLiteral("Extra1.mp3"),
+                                    QStringLiteral("catalog://dance/Extra1.mp3"),
+                                    MediaType::Music, 100000));
+    QVERIFY(model.insertCatalogItem(7, QStringLiteral("Extra2.mp3"),
+                                    QStringLiteral("catalog://dance/Extra2.mp3"),
+                                    MediaType::Music, 110000));
+    QVERIFY(sync.hasPendingDirtyBlocks());
+    QTRY_VERIFY_WITH_TIMEOUT(!sync.hasPendingDirtyBlocks(), 1000);
+  }
+
+  BlockRepository repo2(tempDir.path());
+  const QVector<ScheduleBlock> reloaded = repo2.loadDay(date);
+  QCOMPARE(reloaded.size(), 1);
+  QCOMPARE(reloaded.first().musicItems.size(), 4);
+  QCOMPARE(reloaded.first().musicItems.at(0).durationMs, qint64(123000));
+  QCOMPARE(reloaded.first().musicItems.at(1).durationMs, qint64(123000));
+  QCOMPARE(reloaded.first().musicItems.at(2).title, QStringLiteral("Extra1.mp3"));
+  QCOMPARE(reloaded.first().musicItems.at(3).title, QStringLiteral("Extra2.mp3"));
+}
+
+void TestBlockStorage::blockLocallyModifiedFlagPersistsOnUserMutations() {
+  QTemporaryDir tempDir;
+  QVERIFY(tempDir.isValid());
+  QVERIFY(DataBootstrap::initialize(tempDir.path()).ok);
+
+  const QDate date(2026, 11, 30);
+  {
+    BlockRepository repo(tempDir.path());
+    PlaylistListModel model;
+    PlaylistBlockSync sync(&model, &repo);
+    QVERIFY(sync.loadDayFromTime(date, QTime(14, 0)));
+
+    // Insert into 14:00 (row 4 is Music EndMarker) and leave 14:30 untouched
+    QVERIFY(model.insertCatalogItem(4, QStringLiteral("Song.mp3"),
+                                    QStringLiteral("catalog://dance/Song.mp3"),
+                                    MediaType::Music, 180000));
+    sync.flush();
+  }
+
+  BlockRepository repo2(tempDir.path());
+  const QVector<ScheduleBlock> blocks = repo2.loadDayFromTime(date, QTime(14, 0));
+  QVERIFY(blocks.size() >= 2);
+  QCOMPARE(blocks.at(0).time, QStringLiteral("14:00"));
+  QVERIFY(blocks.at(0).isLocallyModified);
+  QCOMPARE(blocks.at(1).time, QStringLiteral("14:30"));
+  QVERIFY(!blocks.at(1).isLocallyModified);
+}
+
+void TestBlockStorage::sqliteQueryPlansAvoidTempBTreeAndFilterByTime() {
+  QTemporaryDir tempDir;
+  QVERIFY(tempDir.isValid());
+  QVERIFY(DataBootstrap::initialize(tempDir.path()).ok);
+
+  const QDate date(2026, 11, 30);
+  {
+    BlockRepository repo(tempDir.path());
+    QVector<ScheduleBlock> blocks = repo.loadOrCreateDay(date);
+    QCOMPARE(blocks.size(), 48);
+
+    // Reference time before first block (e.g., custom template starting at 06:00)
+    // still falls back to earliest block and returns full day.
+    const QVector<ScheduleBlock> early =
+        repo.loadDayFromTime(date, QTime(0, 0));
+    QCOMPARE(early.size(), 48);
+    QCOMPARE(early.first().time, QStringLiteral("00:00"));
+
+    // Mid-day loads only ongoing + future blocks directly
+    const QVector<ScheduleBlock> mid = repo.loadDayFromTime(date, QTime(20, 15));
+    QCOMPARE(mid.first().time, QStringLiteral("20:00"));
+    QCOMPARE(mid.size(), 8);
+  }
+
+  const QString dbPath = AppPaths::blocksYearDatabasePath(tempDir.path(), 2026);
+  const QString connName = QStringLiteral("test_plan_check");
+  {
+    QSqlDatabase db =
+        QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connName);
+    db.setDatabaseName(dbPath);
+    QVERIFY(db.open());
+
+    QSqlQuery q(db);
+    QVERIFY(q.exec(QStringLiteral(
+        "EXPLAIN QUERY PLAN SELECT id, block_time, title, origin, "
+        "server_block_id, is_locally_modified "
+        "FROM blocks WHERE block_date = '2026-11-30' AND block_time >= '14:00' "
+        "ORDER BY block_time ASC, id ASC;")));
+    while (q.next()) {
+      const QString detail = q.value(3).toString();
+      QVERIFY2(!detail.contains(QStringLiteral("TEMP B-TREE"),
+                                Qt::CaseInsensitive),
+               qPrintable(detail));
+    }
+
+    QVERIFY(q.exec(QStringLiteral(
+        "EXPLAIN QUERY PLAN SELECT i.id, i.block_id, i.section, i.position "
+        "FROM blocks b INNER JOIN insertions i ON i.block_id = b.id "
+        "WHERE b.block_date = '2026-11-30' AND b.block_time >= '14:00' "
+        "AND i.is_removed = 0;")));
+    while (q.next()) {
+      const QString detail = q.value(3).toString();
+      QVERIFY2(!detail.contains(QStringLiteral("TEMP B-TREE"),
+                                Qt::CaseInsensitive),
+               qPrintable(detail));
+    }
+    db.close();
+  }
+  QSqlDatabase::removeDatabase(connName);
+}
+
+void TestBlockStorage::catalogUriMirrorActivePathAndScaleBenchmark() {
+  QTemporaryDir tempDir;
+  QVERIFY(tempDir.isValid());
+  QVERIFY(DataBootstrap::initialize(tempDir.path(), false, false).ok);
+
+  const QString mirrorDir = tempDir.path() + QStringLiteral("/mirror");
+  const QString mirrorTrack = mirrorDir + QStringLiteral("/FastMirror.mp3");
+  QVERIFY(writeTextFile(mirrorTrack, QByteArray("mp3")));
+
+  FolderItem folder;
+  folder.itemType = FolderItemType::Folder;
+  folder.id = QStringLiteral("dance");
+  folder.title = QStringLiteral("Dance");
+  // Non-existent path simulating offline share while FolderListModel already
+  // resolved activePath to mirrorDir.
+  folder.path = tempDir.path() + QStringLiteral("/offline_primary");
+  folder.mirrorPaths = {mirrorDir};
+  folder.activePath = mirrorDir;
+  folder.usingMirror = true;
+  folder.accessible = true;
+  folder.type = MediaType::Music;
+
+  const MediaFileResolution res = MediaPathResolver::resolveCatalogUriInFolder(
+      folder, QStringLiteral("FastMirror.mp3"));
+  QVERIFY(res.found);
+  QVERIFY(res.usedMirror);
+  QCOMPARE(QDir::cleanPath(res.resolvedPath), QDir::cleanPath(mirrorTrack));
+
+  // Scale check: 48 blocks * 25 items = 1,200 insertions
+  const QDate date(2026, 12, 1);
+  QVector<ScheduleBlock> blocks =
+      BlockTemplateLoader::generateDefaultHalfHourBlocks(date);
+  for (ScheduleBlock &blk : blocks) {
+    blk.musicItems.reserve(25);
+    for (int i = 0; i < 25; ++i) {
+      BlockInsertionRecord rec;
+      rec.id = QUuid::createUuid();
+      rec.section = BlockType::Music;
+      rec.position = i;
+      rec.type = ItemType::Media;
+      rec.mediaType = MediaType::Music;
+      rec.title = QStringLiteral("Track_%1.mp3").arg(i);
+      rec.path = QStringLiteral("catalog://dance/Track_%1.mp3").arg(i);
+      rec.durationMs = 180000;
+      rec.endPoint = 180000;
+      rec.mixEnd = 175000;
+      rec.fadeOutStartPoint = 176000;
+      blk.musicItems.append(std::move(rec));
+    }
+  }
+
+  BlockRepository repo(tempDir.path());
+  QElapsedTimer timer;
+  timer.start();
+  QVERIFY2(repo.saveDay(date, blocks), qPrintable(repo.lastError()));
+  const QVector<ScheduleBlock> loaded = repo.loadDay(date);
+  QCOMPARE(loaded.size(), 48);
+  QCOMPARE(loaded.first().musicItems.size(), 25);
+
+  PlaylistListModel model;
+  model.loadBlocks(loaded);
+  QCOMPARE(model.rowCount(), 48 * 30);
+  const qint64 elapsedMs = timer.elapsed();
+  qInfo() << "Scale benchmark (48 blocks x 25 items save+load+model) elapsed ms:"
+          << elapsedMs;
+  QVERIFY2(elapsedMs < 5000, "Scale benchmark exceeded 5s threshold");
 }
 
 QTEST_MAIN(TestBlockStorage)
