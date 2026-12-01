@@ -28,6 +28,17 @@ CatalogWidget::CatalogWidget(QWidget *parent)
 
   connect(m_scanner, &CatalogScanner::finish, this,
           &CatalogWidget::onFilesLoaded);
+  connect(m_scanner, &CatalogScanner::folderResolutionObserved, this,
+          [this](const QString &folderId, const QString &resolvedDir,
+                 bool found, bool usedMirror) {
+            FolderDirectoryResolution res;
+            res.resolvedDir = resolvedDir;
+            res.found = found;
+            res.usedMirror = usedMirror;
+            m_folderModel->updateFolderResolution(folderId, res);
+          });
+  connect(m_folderModel, &FolderListModel::folderStatusesResolved, this,
+          &CatalogWidget::foldersRefreshed);
 
   connect(ui->FilesListView, &QListView::doubleClicked, this,
           [this](const QModelIndex &index) {
@@ -134,7 +145,7 @@ void CatalogWidget::refreshFolders() {
   }
   m_openFolderRow = -1;
   m_openFolder.clear();
-  m_folderModel->loadFromDatabase(m_dbPath);
+  m_folderModel->loadFromDatabase(m_dbPath, true);
   emit foldersRefreshed();
 
   QModelIndex firstIdx = m_folderModel->firstFolderIndex();
@@ -179,7 +190,7 @@ void CatalogWidget::loadOpenFolder(const QString &search) {
   m_catalogModel->showLoading("Carregando...");
 
   m_scanner->scanLocal(folder->path, folder->mirrorPaths, search, folder->type,
-                       folder->id);
+                       folder->id, folder->activePath, folder->usingMirror);
 }
 
 void CatalogWidget::onFolderActivated(const QModelIndex &index) {
@@ -279,6 +290,8 @@ QList<CatalogFolderTarget> CatalogWidget::getFolderTargets() const {
       target.title = item.title;
       target.path = item.path;
       target.mirrorPaths = item.mirrorPaths;
+      target.activePath = item.activePath;
+      target.usingMirror = item.usingMirror;
       target.type = item.type;
       targets.append(std::move(target));
     }

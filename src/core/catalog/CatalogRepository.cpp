@@ -42,21 +42,28 @@ QVector<FolderItem> CatalogRepository::loadFolders(const QString &dbPath) {
     item.itemType = FolderItemType::Folder;
     item.id = obj.value(QStringLiteral("id")).toString();
     item.title = obj.value(QStringLiteral("title")).toString();
-    item.path = obj.value(QStringLiteral("path")).toString().trimmed();
+    item.path = MediaPathResolver::normalizePath(
+        obj.value(QStringLiteral("path")).toString());
     item.type = mediaTypeFromString(obj.value(QStringLiteral("type")).toString(),
                                     MediaType::Other);
 
-    auto appendMirror = [&item](const QString &candidate) {
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity pathCs = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity pathCs = Qt::CaseSensitive;
+#endif
+
+    auto appendMirror = [&item, pathCs](const QString &candidate) {
       const QString norm = MediaPathResolver::normalizePath(candidate);
       if (norm.isEmpty()) {
         return;
       }
       if (!item.path.isEmpty() &&
-          MediaPathResolver::pathsEqual(norm, item.path)) {
+          QString::compare(norm, item.path, pathCs) == 0) {
         return;
       }
       for (const QString &existing : std::as_const(item.mirrorPaths)) {
-        if (MediaPathResolver::pathsEqual(existing, norm)) {
+        if (QString::compare(existing, norm, pathCs) == 0) {
           return;
         }
       }

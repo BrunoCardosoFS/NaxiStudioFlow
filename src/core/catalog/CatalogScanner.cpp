@@ -2,6 +2,7 @@
 
 #include <QDirIterator>
 #include <QFileInfo>
+#include <QSet>
 #include <algorithm>
 
 #include "core/storage/MediaPathResolver.h"
@@ -24,10 +25,17 @@ void CatalogScannerWorker::cancel(int requestId) {
 void CatalogScannerWorker::scanLocal(int requestId, const QString &path,
                                      const QStringList &mirrorPaths,
                                      const QString &search, MediaType mediaType,
-                                     const QString &folderId) {
+                                     const QString &folderId,
+                                     const QString &activePath,
+                                     bool usingMirror) {
   QVector<CatalogItem> result;
   const FolderDirectoryResolution dirResolution =
-      MediaPathResolver::resolveFolderDirectory(path, mirrorPaths);
+      MediaPathResolver::resolveFolderDirectory(path, mirrorPaths, activePath,
+                                                usingMirror);
+  if (!folderId.isEmpty()) {
+    emit folderResolutionObserved(folderId, dirResolution.resolvedDir,
+                                  dirResolution.found, dirResolution.usedMirror);
+  }
   if (!dirResolution.found) {
     emit scanFinished(requestId, result, path, false);
     return;
@@ -77,6 +85,7 @@ void CatalogScannerWorker::scanGlobal(int requestId,
                                       const QString &search) {
   QVector<CatalogItem> result;
   const QString trimmedSearch = search.trimmed();
+  QSet<QString> failedNetworkRoots;
 
   for (const CatalogFolderTarget &folder : folders) {
     if (m_cancelledRequestId.loadAcquire() >= requestId) {
@@ -113,9 +122,29 @@ void CatalogScannerWorker::scanGlobal(int requestId,
       continue;
     }
 
+    const QString normPrimary = MediaPathResolver::normalizePath(folder.path);
+    const QString netRoot = MediaPathResolver::networkRootKey(normPrimary);
+    const bool skipPrimary =
+        !folder.usingMirror && !netRoot.isEmpty() &&
+        failedNetworkRoots.contains(netRoot);
+
     const FolderDirectoryResolution dirResolution =
-        MediaPathResolver::resolveFolderDirectory(folder.path,
-                                                  folder.mirrorPaths);
+        skipPrimary
+            ? MediaPathResolver::resolveFolderDirectory(
+                  QString(), folder.mirrorPaths, folder.activePath, false)
+            : MediaPathResolver::resolveFolderDirectory(
+                  normPrimary, folder.mirrorPaths, folder.activePath,
+                  folder.usingMirror);
+
+    if (!netRoot.isEmpty() &&
+        (!dirResolution.found || dirResolution.usedMirror)) {
+      failedNetworkRoots.insert(netRoot);
+    }
+    if (!folder.id.isEmpty()) {
+      emit folderResolutionObserved(folder.id, dirResolution.resolvedDir,
+                                    dirResolution.found,
+                                    dirResolution.usedMirror);
+    }
     if (!dirResolution.found) {
       continue;
     }
@@ -190,6 +219,8 @@ CatalogScanner::CatalogScanner(QObject *parent)
 
   connect(m_worker, &CatalogScannerWorker::scanFinished, this,
           &CatalogScanner::onScanFinished, Qt::QueuedConnection);
+  connect(m_worker, &CatalogScannerWorker::folderResolutionObserved, this,
+          &CatalogScanner::folderResolutionObserved, Qt::QueuedConnection);
 
   m_workerThread.start();
 }
@@ -215,10 +246,12 @@ void CatalogScanner::scanLocal(const QString &path, const QString &search,
 void CatalogScanner::scanLocal(const QString &path,
                                const QStringList &mirrorPaths,
                                const QString &search, MediaType mediaType,
-                               const QString &folderId) {
+                               const QString &folderId,
+                               const QString &activePath, bool usingMirror) {
   cancelCurrentScan();
   const int reqId = m_currentRequestId.fetchAndAddRelaxed(1) + 1;
-  emit requestScanLocal(reqId, path, mirrorPaths, search, mediaType, folderId);
+  emit requestScanLocal(reqId, path, mirrorPaths, search, mediaType, folderId,
+                        activePath, usingMirror);
 }
 
 void CatalogScanner::scanGlobal(const QList<CatalogFolderTarget> &folders,
