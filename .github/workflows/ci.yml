@@ -83,6 +83,7 @@ jobs:
           target: 'desktop'
           arch: 'win64_msvc2022_64'
           modules: 'qtmultimedia'
+          cache: 'true'
 
       - name: Install Qt (Linux)
         if: matrix.os == 'ubuntu-latest'
@@ -91,6 +92,7 @@ jobs:
           version: '6.8.3'
           target: 'desktop'
           modules: 'qtmultimedia'
+          cache: 'true'
 
       - name: Build, Test and Package (Windows)
         if: matrix.os == 'windows-latest'

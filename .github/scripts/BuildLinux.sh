@@ -125,6 +125,7 @@ while IFS= read -r -d '' plugin_so; do
 done < <(find "${PLUGINS_DIR}" -type f -name "*.so" -print0)
 
 # Iteratively resolve transitive Qt/FFmpeg dependencies inside bin/lib
+declare -A SCANNED_LIBS=()
 prev_count=-1
 while true; do
   curr_count="$(find "${LIB_DIR}" -maxdepth 1 \( -type f -o -type l \) | wc -l)"
@@ -133,6 +134,10 @@ while true; do
   fi
   prev_count="${curr_count}"
   while IFS= read -r -d '' lib_file; do
+    if [ -n "${SCANNED_LIBS[${lib_file}]:-}" ]; then
+      continue
+    fi
+    SCANNED_LIBS["${lib_file}"]=1
     collect_deps_for_binary "${lib_file}"
   done < <(find "${LIB_DIR}" -maxdepth 1 -type f -name "*.so*" -print0)
 done
