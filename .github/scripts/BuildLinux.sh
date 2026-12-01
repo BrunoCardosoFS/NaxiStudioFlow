@@ -63,7 +63,6 @@ QT_LIBS_SRC="${QT_ROOT}/lib"
 REQUIRED_PLUGIN_DIRS=(
   platforms
   multimedia
-  sqldrivers
   imageformats
   iconengines
   tls
@@ -79,6 +78,11 @@ for pdir in "${REQUIRED_PLUGIN_DIRS[@]}"; do
     cp -a "${QT_PLUGINS_SRC}/${pdir}/." "${PLUGINS_DIR}/${pdir}/"
   fi
 done
+
+if [ -d "${QT_PLUGINS_SRC}/sqldrivers" ]; then
+  mkdir -p "${PLUGINS_DIR}/sqldrivers"
+  cp -a "${QT_PLUGINS_SRC}/sqldrivers/libqsqlite.so"* "${PLUGINS_DIR}/sqldrivers/" 2>/dev/null || true
+fi
 
 copy_qt_dep() {
   local soname="$1"
