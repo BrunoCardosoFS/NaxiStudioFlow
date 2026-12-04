@@ -226,8 +226,9 @@ void SettingsAndConfigTests::settingsDialogSidebarAndTodoPages() {
   const QString dataDir = tmp.filePath(QStringLiteral("data"));
   QVERIFY(DataBootstrap::initialize(dataDir).ok);
 
-  SettingsDialog dlg(dataDir, ConfigRepository::defaultConfig(),
-                     QStringLiteral("pt_BR"));
+  AppConfig initialCfg = ConfigRepository::defaultConfig();
+  initialCfg.general.language = QStringLiteral("pt_BR");
+  SettingsDialog dlg(dataDir, initialCfg, QStringLiteral("pt_BR"));
   QVERIFY(!dlg.isModal());
   QCOMPARE(dlg.sectionCount(), 7);
   QCOMPARE(dlg.currentSectionIndex(), SettingsDialog::SectionGeneral);
@@ -346,8 +347,9 @@ void SettingsAndConfigTests::settingsDialogSaveGeneralAudioAndCatalog() {
   QVERIFY(QDir().mkpath(dirMirrorA));
   QVERIFY(QDir().mkpath(dirMirrorB));
 
-  SettingsDialog dlg(dataDir, ConfigRepository::defaultConfig(),
-                     QStringLiteral("pt_BR"));
+  AppConfig initialCfg = ConfigRepository::defaultConfig();
+  initialCfg.general.language = QStringLiteral("pt_BR");
+  SettingsDialog dlg(dataDir, initialCfg, QStringLiteral("pt_BR"));
   QSignalSpy appliedSpy(&dlg, &SettingsDialog::settingsApplied);
 
   // 1. Edit General settings
