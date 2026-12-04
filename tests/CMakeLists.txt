@@ -2,6 +2,9 @@ add_library(naxflow_test_support OBJECT
     ${PROJECT_SOURCE_DIR}/src/core/models.h
     ${PROJECT_SOURCE_DIR}/src/core/audio/WaveformExtractor.cpp
     ${PROJECT_SOURCE_DIR}/src/core/audio/WaveformExtractor.h
+    ${PROJECT_SOURCE_DIR}/src/core/config/AppConfig.h
+    ${PROJECT_SOURCE_DIR}/src/core/config/ConfigRepository.cpp
+    ${PROJECT_SOURCE_DIR}/src/core/config/ConfigRepository.h
     ${PROJECT_SOURCE_DIR}/src/core/cartwall/CartItem.h
     ${PROJECT_SOURCE_DIR}/src/core/cartwall/CartWallTableModel.cpp
     ${PROJECT_SOURCE_DIR}/src/core/cartwall/CartWallTableModel.h
@@ -54,6 +57,16 @@ add_library(naxflow_test_support OBJECT
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/playlist/PlaylistItemDelegate.h
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/playlist/PlaylistView.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/widgets/playlist/PlaylistView.h
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/AudioSettingsPage.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/AudioSettingsPage.h
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/CatalogSettingsPage.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/CatalogSettingsPage.h
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/GeneralSettingsPage.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/GeneralSettingsPage.h
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/SettingsDialog.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/SettingsDialog.h
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/TodoSettingsPages.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/widgets/settings/TodoSettingsPages.h
     ${PROJECT_SOURCE_DIR}/src/resources/app.qrc
 )
 
@@ -82,3 +95,4 @@ add_flow_unit_test(test_mix_editor MixEditorTests test_mix_editor.cpp)
 add_flow_unit_test(test_commands CommandsTests test_commands.cpp)
 add_flow_unit_test(test_storage_and_mirrors StorageAndMirrorsTests test_storage_and_mirrors.cpp)
 add_flow_unit_test(test_block_storage BlockStorageTests test_block_storage.cpp)
+add_flow_unit_test(test_settings_and_config SettingsAndConfigTests test_settings_and_config.cpp)
