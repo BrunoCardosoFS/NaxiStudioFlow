@@ -54,6 +54,8 @@ public:
   void setStopFadeMs(qint64 ms);
   qint64 stopFadeMs() const { return m_stopFadeMs; }
 
+  void setAudioOutputDevice(const QAudioDevice &device);
+
   void setMediaPathResolver(MediaPathResolverFn resolver);
 
   static PlayerMetadata metadataFromItem(const PlaylistItem &item);

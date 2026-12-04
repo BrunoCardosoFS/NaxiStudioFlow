@@ -40,6 +40,28 @@ QString AppPaths::resolveDataDir(const QSettings *settings,
   return defaultDataDir(applicationDirPath);
 }
 
+QString AppPaths::displayDataDir(const QSettings *settings,
+                                 const QString &envOverride) {
+  const QString envValue = !envOverride.isNull()
+                               ? envOverride.trimmed()
+                               : qEnvironmentVariable(kDataDirEnvVar).trimmed();
+  if (!envValue.isEmpty()) {
+    return QDir::cleanPath(QDir::fromNativeSeparators(envValue));
+  }
+
+  if (settings) {
+    const QString configured =
+        settings->value(QString::fromLatin1(kDataDirSettingsKey))
+            .toString()
+            .trimmed();
+    if (!configured.isEmpty()) {
+      return QDir::cleanPath(QDir::fromNativeSeparators(configured));
+    }
+  }
+
+  return QStringLiteral("../data");
+}
+
 QString AppPaths::catalogFilePath(const QString &dataDir) {
   return QDir(dataDir).filePath(QStringLiteral("catalog.json"));
 }
@@ -86,6 +108,10 @@ QString AppPaths::logsDir(const QString &dataDir) {
 
 QString AppPaths::configDir(const QString &dataDir) {
   return QDir(dataDir).filePath(QStringLiteral("config"));
+}
+
+QString AppPaths::settingsFilePath(const QString &dataDir) {
+  return QDir(configDir(dataDir)).filePath(QStringLiteral("settings.json"));
 }
 
 QByteArray AppPaths::defaultCatalogJson() {

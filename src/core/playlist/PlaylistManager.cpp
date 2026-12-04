@@ -196,6 +196,14 @@ void PlaylistManager::setStopFadeMs(qint64 ms) {
   m_stopFadeMs = qMax<qint64>(0, ms);
 }
 
+void PlaylistManager::setAudioOutputDevice(const QAudioDevice &device) {
+  for (PlayerSlot &slot : m_slots) {
+    if (slot.player) {
+      slot.player->setAudioOutputDevice(device);
+    }
+  }
+}
+
 void PlaylistManager::setMediaPathResolver(MediaPathResolverFn resolver) {
   m_mediaPathResolver = std::move(resolver);
   if (m_model) {

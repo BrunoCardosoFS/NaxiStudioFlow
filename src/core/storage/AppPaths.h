@@ -16,6 +16,8 @@ public:
   static QString resolveDataDir(const QSettings *settings = nullptr,
                                 const QString &applicationDirPath = QString(),
                                 const QString &envOverride = QString());
+  static QString displayDataDir(const QSettings *settings = nullptr,
+                                const QString &envOverride = QString());
 
   static QString catalogFilePath(const QString &dataDir);
   static QString blocksDir(const QString &dataDir);
@@ -28,6 +30,7 @@ public:
   static QString profilesDir(const QString &dataDir);
   static QString logsDir(const QString &dataDir);
   static QString configDir(const QString &dataDir);
+  static QString settingsFilePath(const QString &dataDir);
 
   static QByteArray defaultCatalogJson();
   static QByteArray defaultBlockTemplateJson();

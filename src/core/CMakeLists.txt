@@ -4,6 +4,10 @@ target_sources(${EXECUTABLE_NAME} PRIVATE
     audio/WaveformExtractor.cpp
     audio/WaveformExtractor.h
 
+    config/AppConfig.h
+    config/ConfigRepository.cpp
+    config/ConfigRepository.h
+
     catalog/CatalogItem.h
     catalog/CatalogListModel.cpp
     catalog/CatalogListModel.h
