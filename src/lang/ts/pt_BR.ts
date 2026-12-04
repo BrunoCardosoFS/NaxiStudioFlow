@@ -358,4 +358,70 @@
         <translation>Ponto final</translation>
     </message>
 </context>
+<context>
+    <name>Flow</name>
+    <message>
+        <source>Playlist no ar</source>
+        <translation>Playlist no ar</translation>
+    </message>
+    <message>
+        <source>A Playlist está em reprodução no momento. Tem certeza de que deseja fechar o NaxStudio Flow?</source>
+        <translation>A Playlist está em reprodução no momento. Tem certeza de que deseja fechar o NaxStudio Flow?</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsDialog</name>
+    <message>
+        <source>NaxStudio Flow - Configurações</source>
+        <translation>NaxStudio Flow - Configurações</translation>
+    </message>
+    <message>
+        <source>Configurações</source>
+        <translation>Configurações</translation>
+    </message>
+    <message>
+        <source>Geral</source>
+        <translation>Geral</translation>
+    </message>
+    <message>
+        <source>Áudio</source>
+        <translation>Áudio</translation>
+    </message>
+    <message>
+        <source>Catálogo</source>
+        <translation>Catálogo</translation>
+    </message>
+    <message>
+        <source>Playlist</source>
+        <translation>Playlist</translation>
+    </message>
+    <message>
+        <source>Servidor</source>
+        <translation>Servidor</translation>
+    </message>
+    <message>
+        <source>Atalhos</source>
+        <translation>Atalhos</translation>
+    </message>
+    <message>
+        <source>Integrações</source>
+        <translation>Integrações</translation>
+    </message>
+    <message>
+        <source>Restaurar padrões</source>
+        <translation>Restaurar padrões</translation>
+    </message>
+    <message>
+        <source>Cancelar</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Aplicar</source>
+        <translation>Aplicar</translation>
+    </message>
+    <message>
+        <source>Salvar</source>
+        <translation>Salvar</translation>
+    </message>
+</context>
 </TS>
