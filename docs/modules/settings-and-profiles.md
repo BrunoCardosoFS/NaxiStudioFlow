@@ -19,19 +19,56 @@ Cada emissora organiza sua operação de maneira própria — algumas separam o 
 
 ## ⚙️ Janela de Configurações (`btnSettings`)
 
-Acionada pelo botão de engrenagem no `DockTop`, concentra as configurações técnicas da máquina local (salvas em `Flow/data/config/`):
+Acionada pelo botão de engrenagem no `DockTop`, abre uma janela **não-modal** (instância única, permitindo continuar operando a Playlist e a Cartucheira ao vivo) com menu vertical à esquerda dividido em **7 seções**. As preferências da estação são persistidas em formato JSON em `Flow/data/config/settings.json` (via gravação atômica com `QSaveFile`), enquanto o mapeamento de pastas e caminhos espelho é salvo em `Flow/data/catalog.json`:
 
-1. **Dispositivos de Áudio**:
-   - Seleção da placa de som para a **Playlist (Principal)**.
-   - Seleção da placa de som para a **Cartucheira**.
-   - Seleção da placa de som para a **Pré-escuta (CUE)**.
-2. **Caminhos do Catálogo e Espelho Local**:
-   - Definição de caminhos locais alternativos (*mirror paths*) para as pastas sincronizadas no `catalog.json`.
-3. **Conexão com o `NaxServer`**:
-   - Endereço da API REST, credenciais da estação e status de sincronização.
-4. **Playlist e Programação**:
-   - **Blocos Carregados Simultaneamente**: Define a quantidade de blocos futuros mantidos na lista da Playlist (padrão: `4` blocos; ao finalizar um bloco, o próximo é carregado automaticamente no final).
-   - **Histórico de Inserções Finalizadas**: Define quantas inserções já executadas (`Finished`) permanecem visíveis no topo da Playlist (padrão: `10` inserções, contabilizando apenas itens de mídia e comandos, sem contar marcadores de bloco).
-5. **Atalhos de Teclado e Geral**:
-   - Mapeamento de teclas rápidas para transporte e disparo de cartuchos, seleção de idioma (`pt_BR` / `en_US`) e configuração da Hora Certa.
+1. **Geral**:
+   - Seleção de idioma da interface (`Automático`, `pt_BR`, `en_US`) com aviso de reinício quando alterado.
+   - Modo de inicialização da janela (`Maximizado`, `Tela cheia`, `Janela normal`).
+   - Confirmação antes de fechar enquanto a Playlist estiver reproduzindo no ar.
+   - Visualização do diretório `data/` ativo com atalho para abrir no gerenciador de arquivos.
+2. **Áudio**:
+   - Seleção da placa de som (`QMediaDevices::audioOutputs()`) para **Playlist (Principal)** (aplicada imediatamente aos 3 players do `PlaylistManager`), **Cartucheira** (persistida para M12/M13) e **Pré-escuta (CUE)** (aplicada imediatamente ao `MixEditor`, preparada para o Catálogo em M13), preservando dispositivos temporariamente desconectados.
+   - Tempos de fade da Playlist ao avançar manualmente (`Next`, padrão `500 ms`) e ao parar (`Stop`, padrão `1500 ms`).
+3. **Catálogo**:
+   - Gerenciamento completo (adicionar, editar e remover) de pastas de mídia em `data/catalog.json`, protegendo o `id` de pastas já salvas para manter válidas as URIs `catalog://<folderId>/<arquivo>` e preservando pastas virtuais de Comandos.
+   - Configuração e ordenação de caminhos espelho locais (*mirror paths*) por pasta.
+4. **Playlist** *(ToDo — M8)*:
+   - **Blocos futuros carregados simultaneamente** (padrão: `4` blocos).
+   - **Histórico de inserções finalizadas** (padrão: `10` inserções, contabilizando apenas mídias e comandos).
+5. **Servidor** *(ToDo — M18)*:
+   - Endereço da API REST do `NaxServer`, credenciais da estação, intervalo de sincronização e status de conexão.
+6. **Atalhos** *(ToDo — M19)*:
+   - Mapeamento de teclas rápidas para transporte da Playlist, Hora Certa e disparo de cartuchos.
+7. **Integrações** *(ToDo — M19 / M20 / M21)*:
+   - Configurações de **Hora Certa**, **Exportação RDS / Streaming Online (`.txt`)** e **OBS Studio (WebSocket)**.
+
+### Estrutura de `data/config/settings.json`
+
+```json
+{
+  "version": 1,
+  "general": {
+    "language": "",
+    "startupMode": "maximized",
+    "confirmOnCloseWhilePlaying": true
+  },
+  "audio": {
+    "playlistDevice": { "id": "", "description": "" },
+    "cartWallDevice": { "id": "", "description": "" },
+    "cueDevice": { "id": "", "description": "" },
+    "manualNextFadeMs": 500,
+    "stopFadeMs": 1500
+  },
+  "playlist": {
+    "futureBlocksCount": 4,
+    "finishedHistoryCount": 10
+  },
+  "server": {
+    "enabled": false,
+    "baseUrl": "",
+    "stationId": "",
+    "syncIntervalSeconds": 60
+  }
+}
+```
 
