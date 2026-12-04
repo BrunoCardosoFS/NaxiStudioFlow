@@ -4,9 +4,17 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - 'docs/**'
+      - 'dist/**'
+      - '*.md'
   pull_request:
     branches:
       - main
+    paths-ignore:
+      - 'docs/**'
+      - 'dist/**'
+      - '*.md'
   workflow_dispatch:
 
 jobs:
