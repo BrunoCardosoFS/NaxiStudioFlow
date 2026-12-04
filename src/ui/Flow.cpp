@@ -5,6 +5,7 @@
 #include <QJsonObject>
 
 #include "core/cartwall/CartWallTableModel.h"
+#include "core/config/ConfigRepository.h"
 #include "core/playlist/PlaylistBlockSync.h"
 #include "core/playlist/PlaylistManager.h"
 #include "core/storage/AppPaths.h"
@@ -16,6 +17,7 @@
 #include "ui/widgets/editor/MixEditor.h"
 #include "ui/widgets/playlist/PlaylistItemDelegate.h"
 #include "ui/widgets/playlist/PlaylistView.h"
+#include "ui/widgets/settings/SettingsDialog.h"
 
 #include <QGridLayout>
 
@@ -44,6 +46,17 @@ Flow::Flow(QWidget *parent) : QMainWindow(parent), ui(new Ui::Flow) {
   if (!bootstrapRes.ok) {
     qWarning() << "DataBootstrap failed:" << bootstrapRes.errorMessage;
   }
+
+  bool configLoadedFromDisk = false;
+  QString configLoadError;
+  m_appConfig = ConfigRepository::load(m_dataDir, &configLoadError,
+                                       &configLoadedFromDisk);
+  if (!configLoadError.isEmpty()) {
+    qWarning() << "Config load warning:" << configLoadError;
+  }
+  m_activeLocale = ConfigRepository::resolveStartupLocale(
+      m_appConfig, configLoadedFromDisk, this->settings);
+
   m_resolvedMediaPathCache.setMaxCost(4096);
   m_mediaCacheClock.start();
 
@@ -106,6 +119,10 @@ Flow::Flow(QWidget *parent) : QMainWindow(parent), ui(new Ui::Flow) {
   connect(this->ui->playlistView, &PlaylistView::mixEditorRequested, this,
           &Flow::openMixEditorForPlaylistItem);
 
+  connect(this->ui->btnSettings, &QPushButton::clicked, this,
+          &Flow::openSettingsDialog);
+
+  this->applyAppConfig(m_appConfig);
   this->updateTransportButtons(this->playlistManager->status());
 
   auto *cartWallModel = new CartWallTableModel(this);
@@ -127,6 +144,9 @@ Flow::Flow(QWidget *parent) : QMainWindow(parent), ui(new Ui::Flow) {
 }
 
 Flow::~Flow() {
+  if (this->m_settingsDialog) {
+    delete this->m_settingsDialog;
+  }
   saveLayout();
   delete ui;
 }
@@ -141,12 +161,17 @@ void Flow::restoreLayout() {
 }
 
 void Flow::updateClock() {
-  QDateTime currentTime = QDateTime::currentDateTime();
-  QLocale locale(QLocale::Portuguese, QLocale::Brazil);
+  const QDateTime currentTime = QDateTime::currentDateTime();
+  const QLocale locale;
 
-  this->ui->clock->setText(currentTime.toString("hh:mm:ss"));
-  this->ui->date->setText(
-      locale.toString(currentTime, "dddd, dd 'de' MMMM 'de' yyyy"));
+  this->ui->clock->setText(currentTime.toString(QStringLiteral("hh:mm:ss")));
+  if (locale.language() == QLocale::Portuguese) {
+    this->ui->date->setText(locale.toString(
+        currentTime, QStringLiteral("dddd, dd 'de' MMMM 'de' yyyy")));
+  } else {
+    this->ui->date->setText(
+        locale.toString(currentTime.date(), QLocale::LongFormat));
+  }
 }
 
 void Flow::on_btnFull_clicked() {
@@ -169,6 +194,21 @@ void Flow::changeEvent(QEvent *event) {
 }
 
 void Flow::closeEvent(QCloseEvent *event) {
+  if (m_appConfig.general.confirmOnCloseWhilePlaying && this->playlistManager &&
+      this->playlistManager->status() == PlaylistStatus::Playing) {
+    const auto reply = QMessageBox::question(
+        this, tr("Playlist no ar"),
+        tr("A Playlist está em reprodução no momento. Tem certeza de que deseja fechar o NaxStudio Flow?"),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (reply != QMessageBox::Yes) {
+      event->ignore();
+      return;
+    }
+  }
+  if (this->m_settingsDialog && !this->m_settingsDialog->close()) {
+    event->ignore();
+    return;
+  }
   if (this->m_mixEditor) {
     this->m_mixEditor->close();
   }
@@ -185,6 +225,52 @@ void Flow::closeEvent(QCloseEvent *event) {
   QMainWindow::closeEvent(event);
 }
 
+void Flow::openSettingsDialog() {
+  if (!this->m_settingsDialog) {
+    this->m_settingsDialog = new SettingsDialog(
+        m_dataDir, m_appConfig, m_activeLocale,
+        AppPaths::displayDataDir(this->settings), nullptr);
+    this->m_settingsDialog->setAttribute(Qt::WA_DeleteOnClose, true);
+    connect(this->m_settingsDialog, &SettingsDialog::settingsApplied, this,
+            &Flow::onSettingsApplied);
+  }
+  if (this->m_settingsDialog->isMinimized()) {
+    this->m_settingsDialog->showNormal();
+  } else {
+    this->m_settingsDialog->show();
+  }
+  this->m_settingsDialog->raise();
+  this->m_settingsDialog->activateWindow();
+}
+
+void Flow::onSettingsApplied(const AppConfig &config, bool catalogChanged) {
+  m_appConfig = config;
+  applyAppConfig(m_appConfig);
+
+  if (catalogChanged) {
+    m_resolvedMediaPathCache.clear();
+    if (this->catalogWidget) {
+      this->catalogWidget->refreshFolders();
+    }
+  }
+}
+
+void Flow::applyAppConfig(const AppConfig &config) {
+  if (this->playlistManager) {
+    const QAudioDevice playlistDev =
+        ConfigRepository::resolveAudioDevice(config.audio.playlistDevice);
+    this->playlistManager->setAudioOutputDevice(playlistDev);
+    this->playlistManager->setManualNextFadeMs(config.audio.manualNextFadeMs);
+    this->playlistManager->setStopFadeMs(config.audio.stopFadeMs);
+  }
+
+  if (this->m_mixEditor) {
+    const QAudioDevice cueDev =
+        ConfigRepository::resolveAudioDevice(config.audio.cueDevice);
+    this->m_mixEditor->setAudioOutputDevice(cueDev);
+  }
+}
+
 void Flow::openMixEditorForPlaylistItem(const QUuid &itemUuid) {
   if (!this->playlistManager || !this->playlistManager->model() ||
       itemUuid.isNull()) {
@@ -196,6 +282,8 @@ void Flow::openMixEditorForPlaylistItem(const QUuid &itemUuid) {
     this->m_mixEditor->setAttribute(Qt::WA_DeleteOnClose, true);
     this->m_mixEditor->setMediaPathResolver(
         [this](const QString &path) { return resolveMediaPath(path); });
+    this->m_mixEditor->setAudioOutputDevice(
+        ConfigRepository::resolveAudioDevice(m_appConfig.audio.cueDevice));
   }
 
   if (!this->m_mixEditor->loadPlaylistItem(this->playlistManager->model(),
