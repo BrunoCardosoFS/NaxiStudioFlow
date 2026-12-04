@@ -22,6 +22,17 @@ target_sources(${EXECUTABLE_NAME} PRIVATE
     editor/MixEditor.ui
     editor/WaveformWidget.cpp
     editor/WaveformWidget.h
+
+    settings/AudioSettingsPage.cpp
+    settings/AudioSettingsPage.h
+    settings/CatalogSettingsPage.cpp
+    settings/CatalogSettingsPage.h
+    settings/GeneralSettingsPage.cpp
+    settings/GeneralSettingsPage.h
+    settings/SettingsDialog.cpp
+    settings/SettingsDialog.h
+    settings/TodoSettingsPages.cpp
+    settings/TodoSettingsPages.h
 )
 
 target_include_directories(${EXECUTABLE_NAME}
